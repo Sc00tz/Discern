@@ -4,10 +4,16 @@ export interface MenuItem {
   label: string;
   shortcut?: string;
   disabled?: boolean;
+  /** Shows a check mark; such items leave the menu open, to tick several. */
+  checked?: boolean;
   onSelect: () => void;
 }
 
-export type MenuEntry = MenuItem | "separator";
+export interface MenuHeading {
+  heading: string;
+}
+
+export type MenuEntry = MenuItem | MenuHeading | "separator";
 
 interface Props {
   x: number;
@@ -37,24 +43,32 @@ export function ContextMenu({ x, y, items, onClose }: Props) {
   }, [onClose]);
 
   // Keep the menu on screen.
-  const style = { left: Math.min(x, window.innerWidth - 250), top: Math.min(y, window.innerHeight - items.length * 30 - 16) };
+  const style = { left: Math.max(8, Math.min(x, window.innerWidth - 250)), top: Math.max(8, Math.min(y, window.innerHeight - items.length * 30 - 16)) };
 
   return (
     <div ref={ref} className="context-menu" role="menu" style={style}>
       {items.map((item, i) =>
         item === "separator" ? (
           <div key={i} className="sep" role="separator" />
+        ) : "heading" in item ? (
+          <div key={i} className="menu-heading">
+            {item.heading}
+          </div>
         ) : (
           <button
             key={i}
-            role="menuitem"
+            role={item.checked === undefined ? "menuitem" : "menuitemcheckbox"}
+            aria-checked={item.checked}
             disabled={item.disabled}
             onClick={() => {
-              onClose();
+              if (item.checked === undefined) onClose();
               item.onSelect();
             }}
           >
-            <span>{item.label}</span>
+            <span>
+              {item.checked !== undefined && <span className="check">{item.checked ? "✓" : ""}</span>}
+              {item.label}
+            </span>
             {item.shortcut && <kbd>{item.shortcut}</kbd>}
           </button>
         ),

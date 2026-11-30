@@ -1081,3 +1081,54 @@ a.btn[aria-disabled="true"] {
     flex-direction: column;
   }
 }
+
+/* ----- column chooser and sortable headers ----- */
+.tree-head > .sortable {
+  cursor: pointer;
+  user-select: none;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.tree-head > .sortable:hover {
+  color: var(--text);
+}
+.cols-btn {
+  display: inline-grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  margin-right: 4px;
+  padding: 0;
+  border: none;
+  border-radius: 4px;
+  background: none;
+  color: var(--text-2);
+  vertical-align: -4px;
+  cursor: pointer;
+}
+.cols-btn:hover {
+  background: var(--border);
+  color: var(--text);
+}
+.context-menu {
+  max-height: calc(100vh - 16px);
+  overflow: auto;
+}
+.menu-heading {
+  padding: 6px 10px 2px;
+  color: var(--text-3);
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.context-menu .check {
+  display: inline-block;
+  width: 16px;
+  color: var(--accent);
+}
+.statusbar .version {
+  color: var(--text-3);
+  white-space: nowrap;
+}

@@ -70,6 +70,73 @@ class ObjectIds:
         return found
 
 
+# ----- columns -------------------------------------------------------------------
+
+# The columns of Picard's file and album views (picard/ui/itemviews/columns.py), in its
+# order, plus a few release fields Picard only offers as custom columns. Title and
+# Length are always sent. (key, title, align, group)
+COLUMNS: list[tuple[str, str, str, str]] = [
+    ("artist", "Artist", "left", "Track"),
+    ("albumartist", "Album Artist", "left", "Album"),
+    ("composer", "Composer", "left", "Track"),
+    ("album", "Album", "left", "Album"),
+    ("discsubtitle", "Disc Subtitle", "left", "Album"),
+    ("tracknumber", "Track No.", "right", "Track"),
+    ("discnumber", "Disc No.", "right", "Album"),
+    ("catalognumber", "Catalog No.", "left", "Album"),
+    ("barcode", "Barcode", "left", "Album"),
+    ("media", "Media", "left", "Album"),
+    ("releasetype", "Release Type", "left", "Album"),
+    ("releasestatus", "Release Status", "left", "Album"),
+    ("releasecountry", "Release Country", "left", "Album"),
+    ("label", "Label", "left", "Album"),
+    ("date", "Date", "left", "Album"),
+    ("originaldate", "Original Release Date", "left", "Album"),
+    ("originalyear", "Original Year", "left", "Album"),
+    ("releasedate", "Release Date", "left", "Album"),
+    ("genre", "Genre", "left", "Track"),
+    ("isrc", "ISRC", "left", "Track"),
+    ("~iswc", "ISWC", "left", "Track"),
+    ("~filesize", "Size", "right", "File"),
+    ("~format", "File Type", "left", "File"),
+    ("~bitrate", "Bitrate", "right", "File"),
+    ("~dirname", "Directory", "left", "File"),
+    ("~filename", "File Name", "left", "File"),
+    ("~extension", "File Extension", "left", "File"),
+    ("~fingerprint", "Fingerprint", "left", "File"),
+    ("covercount", "Cover", "right", "Image"),
+    ("coverdimensions", "Cover Dimensions", "left", "Image"),
+    ("~modified", "Modified", "left", "Album"),
+    ("~complete", "Complete", "left", "Album"),
+]
+COLUMN_KEYS = {c[0] for c in COLUMNS}
+
+
+def columns_catalog() -> list[dict]:
+    return [{"key": k, "title": t, "align": a, "group": g} for k, t, a, g in COLUMNS]
+
+
+def _column(obj: Any, key: str) -> str:
+    """The text Picard's views show for ``obj`` in column ``key``."""
+    try:
+        if key == "~fingerprint":
+            return "Yes" if isinstance(obj, File) and obj.acoustid_fingerprint else ""
+        if key == "~modified":
+            return ("Yes" if obj.get_num_unsaved_files() else "No") if isinstance(obj, Album) else ""
+        if key == "~complete":
+            return ("Yes" if obj.is_complete() else "No") if isinstance(obj, Album) and obj.loaded else ""
+        value = obj.column(key)
+    except Exception:  # noqa: BLE001 - one odd value must not break the whole view
+        return ""
+    if isinstance(value, (list, tuple)):
+        return "; ".join(str(v) for v in value)
+    return "" if value is None else str(value)
+
+
+def _cols(obj: Any, keys: list[str]) -> dict[str, str]:
+    return {k: _column(obj, k) for k in keys}
+
+
 # ----- snapshot ---------------------------------------------------------------
 
 
@@ -139,14 +206,32 @@ def _status(app: Any) -> dict:
     }
 
 
-def snapshot(app: Any, ids: ObjectIds) -> dict:
+def snapshot(app: Any, ids: ObjectIds, columns: list[str] | None = None) -> dict:
+    """The working set; ``columns`` are the extra columns the browser shows."""
     w = workspace()
-    files = {ids.id_of(f): _file_json(f, ids) for f in w.files.values()}
+    keys = [k for k in (columns or []) if k in COLUMN_KEYS]
+    files = {}
+    for f in w.files.values():
+        data = _file_json(f, ids)
+        data["cols"] = _cols(f, keys)
+        files[data["id"]] = data
+    clusters = []
+    for c in w.clusters:
+        data = _cluster_json(c, ids)
+        data["cols"] = _cols(c, keys)
+        clusters.append(data)
+    albums = []
+    for a in w.albums.values():
+        data = _album_json(a, ids)
+        data["cols"] = _cols(a, keys)
+        for track_data, track in zip(data["tracks"], a.tracks, strict=True):
+            track_data["cols"] = _cols(track, keys)
+        albums.append(data)
     return {
         "status": _status(app),
         "unclustered": [ids.id_of(f) for f in w.unclustered_files.files],
-        "clusters": [_cluster_json(c, ids) for c in w.clusters],
-        "albums": [_album_json(a, ids) for a in w.albums.values()],
+        "clusters": clusters,
+        "albums": albums,
         "files": files,
     }
 

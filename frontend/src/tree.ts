@@ -1,5 +1,7 @@
 import type { FileInfo, State } from "./types";
 
+export type Sort = { key: string; desc: boolean } | null;
+
 export type RowKind = "unclustered" | "clusters" | "cluster" | "file" | "album" | "track" | "unmatched";
 
 export interface Row {
@@ -21,6 +23,43 @@ export interface Row {
   matched?: FileInfo[];
   errors?: string[];
   muted?: boolean;
+  /** Values of the extra columns, by column key (see the server's COLUMNS). */
+  cols: Record<string, string>;
+}
+
+const UNITS: Record<string, number> = { B: 1, KiB: 1024, MiB: 1024 ** 2, GiB: 1024 ** 3, TiB: 1024 ** 4 };
+
+/** A comparable value: numbers for lengths, sizes and bitrates, text for the rest. */
+function sortValue(key: string, title: string, length: number | null, cols: Record<string, string>): string | number {
+  if (key === "title") return title;
+  if (key === "~length") return length ?? 0;
+  const text = cols[key] ?? "";
+  if (key === "~filesize") {
+    const m = text.match(/^([\d.]+)\s*(\w+)/);
+    return m ? parseFloat(m[1]) * (UNITS[m[2]] ?? 1) : 0;
+  }
+  if (key === "~bitrate" || key === "covercount") return parseFloat(text) || 0;
+  return text;
+}
+
+const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
+
+/** Sort ``items`` by the column ``sort`` names, keeping the original order without one. */
+export function sortBy<T>(items: T[], sort: Sort, get: (item: T) => [string, number | null, Record<string, string>]): T[] {
+  if (!sort) return items;
+  const keyed = items.map((item, i) => {
+    const [title, length, cols] = get(item);
+    return { item, i, v: sortValue(sort.key, title, length, cols) };
+  });
+  keyed.sort((a, b) => {
+    let c = typeof a.v === "number" && typeof b.v === "number" ? a.v - b.v : collator.compare(String(a.v), String(b.v));
+    // Empty values go last whichever way the column is sorted.
+    if (a.v === "" && b.v !== "") return 1;
+    if (b.v === "" && a.v !== "") return -1;
+    if (sort.desc) c = -c;
+    return c || a.i - b.i;
+  });
+  return keyed.map((k) => k.item);
 }
 
 export function formatLength(ms: number | null | undefined): string {
@@ -53,10 +92,18 @@ function fileRow(f: FileInfo, depth: number, parentKey: string, dropTarget: stri
     dropTarget,
     file: f,
     errors: f.errors,
+    cols: f.cols ?? {},
   };
 }
 
-export function leftRows(state: State, toggled: Set<string>): Row[] {
+const fileKey = (f: FileInfo): [string, number | null, Record<string, string>] => [f.title, f.length, f.cols ?? {}];
+
+function filesOf(state: State, ids: string[], sort: Sort): FileInfo[] {
+  const files = ids.map((id) => state.files[id]).filter(Boolean) as FileInfo[];
+  return sortBy(files, sort, fileKey);
+}
+
+export function leftRows(state: State, toggled: Set<string>, sort: Sort = null): Row[] {
   const rows: Row[] = [];
   const unOpen = isExpanded(toggled, "unclustered");
   rows.push({
@@ -71,12 +118,10 @@ export function leftRows(state: State, toggled: Set<string>): Row[] {
     expandable: state.unclustered.length > 0,
     expanded: unOpen,
     dropTarget: "unclustered",
+    cols: {},
   });
   if (unOpen) {
-    for (const fid of state.unclustered) {
-      const f = state.files[fid];
-      if (f) rows.push(fileRow(f, 1, "unclustered", "unclustered"));
-    }
+    for (const f of filesOf(state, state.unclustered, sort)) rows.push(fileRow(f, 1, "unclustered", "unclustered"));
   }
   const clOpen = isExpanded(toggled, "clusters");
   rows.push({
@@ -91,9 +136,11 @@ export function leftRows(state: State, toggled: Set<string>): Row[] {
     expandable: state.clusters.length > 0,
     expanded: clOpen,
     dropTarget: "clusters",
+    cols: {},
   });
   if (clOpen) {
-    for (const c of state.clusters) {
+    const clusterLength = (c: State["clusters"][number]) => c.files.reduce((sum, fid) => sum + (state.files[fid]?.length ?? 0), 0);
+    for (const c of sortBy(state.clusters, sort, (c) => [c.title, clusterLength(c), c.cols ?? {}])) {
       const open = isExpanded(toggled, c.id);
       const length = c.files.reduce((sum, fid) => sum + (state.files[fid]?.length ?? 0), 0);
       rows.push({
@@ -108,21 +155,20 @@ export function leftRows(state: State, toggled: Set<string>): Row[] {
         expandable: c.files.length > 0,
         expanded: open,
         dropTarget: c.id,
+        cols: c.cols ?? {},
       });
       if (open) {
-        for (const fid of c.files) {
-          const f = state.files[fid];
-          if (f) rows.push(fileRow(f, 2, c.id, c.id));
-        }
+        for (const f of filesOf(state, c.files, sort)) rows.push(fileRow(f, 2, c.id, c.id));
       }
     }
   }
   return rows;
 }
 
-export function rightRows(state: State, toggled: Set<string>): Row[] {
+export function rightRows(state: State, toggled: Set<string>, sort: Sort = null): Row[] {
   const rows: Row[] = [];
-  for (const a of state.albums) {
+  const albumLength = (a: State["albums"][number]) => a.tracks.reduce((sum, t) => sum + t.length, 0);
+  for (const a of sortBy(state.albums, sort, (a) => [a.title, albumLength(a), a.cols ?? {}])) {
     const open = isExpanded(toggled, a.id);
     const changed = a.tracks.some((t) => t.files.some((fid) => state.files[fid]?.state === "changed"));
     const length = a.tracks.reduce((sum, t) => sum + t.length, 0);
@@ -140,6 +186,7 @@ export function rightRows(state: State, toggled: Set<string>): Row[] {
       expanded: open,
       dropTarget: a.id,
       errors: a.errors,
+      cols: a.cols ?? {},
     });
     if (!open) continue;
     const multiDisc = new Set(a.tracks.map((t) => t.disc)).size > 1;
@@ -161,6 +208,7 @@ export function rightRows(state: State, toggled: Set<string>): Row[] {
         matched: files,
         muted: files.length === 0,
         errors: files.flatMap((f) => f.errors),
+        cols: t.cols ?? {},
       });
       if (tOpen) for (const f of files) rows.push(fileRow(f, 2, key, t.id));
     }
@@ -179,12 +227,10 @@ export function rightRows(state: State, toggled: Set<string>): Row[] {
         expandable: true,
         expanded: uOpen,
         dropTarget: a.id,
+        cols: {},
       });
       if (uOpen) {
-        for (const fid of a.unmatched) {
-          const f = state.files[fid];
-          if (f) rows.push(fileRow(f, 2, key, a.id));
-        }
+        for (const f of filesOf(state, a.unmatched, sort)) rows.push(fileRow(f, 2, key, a.id));
       }
     }
   }

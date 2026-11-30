@@ -7,9 +7,12 @@ import { MetadataPanel } from "./components/MetadataPanel";
 import { OptionsDialog } from "./components/OptionsDialog";
 import { ReleasesDialog } from "./components/ReleasesDialog";
 import { Tree } from "./components/Tree";
-import { clamp, DEFAULT_LAYOUT, startDrag, useLayout } from "./layout";
+import { clamp, DEFAULT_LAYOUT, startDrag, useLayout, type PaneView } from "./layout";
 import { leftRows, rightRows, type Row } from "./tree";
-import type { MetadataView, State } from "./types";
+import type { ColumnInfo, MetadataView, State } from "./types";
+
+// Length is always available; the server sends the rest of the columns it knows.
+const LENGTH_COLUMN: ColumnInfo = { key: "~length", title: "Length", align: "right", group: "Track" };
 
 type Pane = "left" | "right";
 
@@ -39,10 +42,20 @@ export default function App() {
   const [dialog, setDialog] = useState<"browse" | "options" | null>(null);
   const [releases, setReleases] = useState<{ ids: string[]; albumId: string | null; title: string; tab: "search" | "versions" } | null>(null);
   const [menu, setMenu] = useState<{ x: number; y: number; items: MenuEntry[] } | null>(null);
+  const [columnsMenu, setColumnsMenu] = useState<{ x: number; y: number; pane: Pane } | null>(null);
+  const [catalog, setCatalog] = useState<ColumnInfo[]>([LENGTH_COLUMN]);
+  const [version, setVersion] = useState("");
   const [toast, setToast] = useState<string | null>(null);
   const [loadText, setLoadText] = useState("");
   const [layout, setLayout] = useLayout();
   const [adding, setAdding] = useState(0);
+  // The extra columns either tree shows: the server only computes those.
+  const wantedCols = useMemo(
+    () => [...new Set([...layout.leftView.cols, ...layout.rightView.cols].map((c) => c.key).filter((k) => k !== "~length"))].sort(),
+    [layout.leftView.cols, layout.rightView.cols],
+  );
+  const wantedRef = useRef(wantedCols);
+  wantedRef.current = wantedCols;
   const panesRef = useRef<HTMLElement>(null);
   const revision = useRef(-1);
   const fetching = useRef(false);
@@ -78,7 +91,7 @@ export default function App() {
     try {
       do {
         again.current = false;
-        const next = await api.state();
+        const next = await api.state(wantedRef.current);
         setState(next);
         setConnected(true);
       } while (again.current);
@@ -88,6 +101,27 @@ export default function App() {
       fetching.current = false;
     }
   }, []);
+
+  useEffect(() => {
+    api
+      .info()
+      .then((info) => {
+        setCatalog([LENGTH_COLUMN, ...info.columns]);
+        setVersion(info.version);
+      })
+      .catch(() => {});
+  }, []);
+
+  // Columns turned on need their values.
+  const wantedKey = wantedCols.join(",");
+  const firstWanted = useRef(true);
+  useEffect(() => {
+    if (firstWanted.current) {
+      firstWanted.current = false;
+      return;
+    }
+    refresh();
+  }, [wantedKey, refresh]);
 
   useEffect(() => {
     refresh();
@@ -130,8 +164,46 @@ export default function App() {
     };
   }, [metaKey]);
 
-  const left = useMemo(() => (state ? leftRows(state, toggled) : []), [state, toggled]);
-  const right = useMemo(() => (state ? rightRows(state, toggled) : []), [state, toggled]);
+  const left = useMemo(() => (state ? leftRows(state, toggled, layout.leftView.sort) : []), [state, toggled, layout.leftView.sort]);
+  const right = useMemo(() => (state ? rightRows(state, toggled, layout.rightView.sort) : []), [state, toggled, layout.rightView.sort]);
+  const columnInfo = useMemo(() => Object.fromEntries(catalog.map((c) => [c.key, { title: c.title, align: c.align }])), [catalog]);
+
+  const viewOf = (pane: Pane) => (pane === "left" ? layout.leftView : layout.rightView);
+  const setView = (pane: Pane, view: PaneView) => setLayout(pane === "left" ? { leftView: view } : { rightView: view });
+
+  /** The column chooser: every column, ticked when shown, grouped like Picard's. */
+  const columnMenuItems = (pane: Pane): MenuEntry[] => {
+    const view = viewOf(pane);
+    const shown = new Set(view.cols.map((c) => c.key));
+    const items: MenuEntry[] = [];
+    const groups = [...new Set(catalog.map((c) => c.group))];
+    const ordered = groups.flatMap((g) => catalog.filter((c) => c.group === g));
+    let group = "";
+    for (const c of ordered) {
+      if (c.group !== group) {
+        group = c.group;
+        items.push({ heading: group });
+      }
+      items.push({
+        label: c.title,
+        checked: shown.has(c.key),
+        onSelect: () => {
+          const v = viewOf(pane);
+          const cols = shown.has(c.key) ? v.cols.filter((x) => x.key !== c.key) : [...v.cols, { key: c.key, width: c.align === "right" ? 80 : 140 }];
+          setView(pane, { ...v, cols, sort: v.sort && v.sort.key !== "title" && !cols.some((x) => x.key === v.sort!.key) ? null : v.sort });
+        },
+      });
+    }
+    items.push("separator");
+    items.push({
+      label: "Reset columns",
+      onSelect: () => {
+        setView(pane, pane === "left" ? DEFAULT_LAYOUT.leftView : DEFAULT_LAYOUT.rightView);
+        setColumnsMenu(null);
+      },
+    });
+    return items;
+  };
 
   const toggle = (row: Row) => {
     const next = new Set(toggled);
@@ -192,6 +264,9 @@ export default function App() {
     },
     [selectedIds, run, showError, sel.pane],
   );
+
+  const closeMenu = useCallback(() => setMenu(null), []);
+  const closeColumnsMenu = useCallback(() => setColumnsMenu(null), []);
 
   const describe = useCallback(
     (ids: string[]) => {
@@ -374,9 +449,11 @@ export default function App() {
           onDrop={(target, ids) => run("move", { ids, target })}
           onFocus={() => setFocus("left")}
           onContextMenu={contextMenu("left")}
-          cols={layout.leftCols}
-          defaultCols={DEFAULT_LAYOUT.leftCols}
-          onCols={(leftCols) => setLayout({ leftCols })}
+          view={layout.leftView}
+          defaultTitleWidth={DEFAULT_LAYOUT.leftView.title}
+          columnInfo={columnInfo}
+          onView={(leftView) => setLayout({ leftView })}
+          onColumnsMenu={(x, y) => setColumnsMenu({ x, y, pane: "left" })}
         />
         <div
           className="splitter vertical"
@@ -403,9 +480,11 @@ export default function App() {
           onDrop={(target, ids) => run("move", { ids, target })}
           onFocus={() => setFocus("right")}
           onContextMenu={contextMenu("right")}
-          cols={layout.rightCols}
-          defaultCols={DEFAULT_LAYOUT.rightCols}
-          onCols={(rightCols) => setLayout({ rightCols })}
+          view={layout.rightView}
+          defaultTitleWidth={DEFAULT_LAYOUT.rightView.title}
+          columnInfo={columnInfo}
+          onView={(rightView) => setLayout({ rightView })}
+          onColumnsMenu={(x, y) => setColumnsMenu({ x, y, pane: "right" })}
         />
       </main>
 
@@ -448,6 +527,7 @@ export default function App() {
           </span>
         )}
         {selectedIds.length > 1 && <span>{selectedIds.length} selected</span>}
+        {version && <span className="version">Discern {version}</span>}
       </footer>
 
       {toast && (
@@ -455,7 +535,8 @@ export default function App() {
           {toast}
         </div>
       )}
-      {menu && <ContextMenu x={menu.x} y={menu.y} items={menu.items} onClose={() => setMenu(null)} />}
+      {menu && <ContextMenu x={menu.x} y={menu.y} items={menu.items} onClose={closeMenu} />}
+      {columnsMenu && <ContextMenu x={columnsMenu.x} y={columnsMenu.y} items={columnMenuItems(columnsMenu.pane)} onClose={closeColumnsMenu} />}
       {releases && (
         <ReleasesDialog
           ids={releases.ids}

@@ -183,8 +183,8 @@ class Engine:
             self.revision += 1
 
     # Convenience wrappers, each runs on the Qt thread.
-    def snapshot(self) -> dict:
-        snap = model.snapshot(self.app, self.ids)
+    def snapshot(self, columns: list[str] | None = None) -> dict:
+        snap = model.snapshot(self.app, self.ids, columns)
         snap["messages"] = list(self.status_messages.messages)
         return snap
 

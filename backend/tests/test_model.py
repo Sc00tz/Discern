@@ -119,3 +119,14 @@ def test_cover_source_reorders_picards_providers(loaded):
     assert source() == "release_group"
     with pytest.raises(model.ActionError):
         model.set_options(loaded.roots, {"cover_source": "nonsense"})
+
+
+def test_columns_use_picards_values(loaded):
+    keys = [c["key"] for c in model.columns_catalog()]
+    assert {"releasetype", "tracknumber", "label", "~filesize", "~bitrate"} <= set(keys)
+    snap = model.snapshot(loaded.app, loaded.ids, ["~filesize", "~extension", "not-a-column"])
+    f = next(f for f in snap["files"].values() if f["name"] == "test.flac")
+    assert f["cols"]["~extension"] == "flac"
+    assert f["cols"]["~filesize"].endswith("KiB")
+    assert "not-a-column" not in f["cols"]
+    assert model.snapshot(loaded.app, loaded.ids)["files"][f["id"]]["cols"] == {}

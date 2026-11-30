@@ -10,6 +10,7 @@ export interface FileInfo {
   artist: string;
   length: number;
   errors: string[];
+  cols: Record<string, string>;
 }
 
 export interface TrackInfo {
@@ -20,6 +21,7 @@ export interface TrackInfo {
   artist: string;
   length: number;
   files: string[];
+  cols: Record<string, string>;
 }
 
 export interface AlbumInfo {
@@ -34,6 +36,7 @@ export interface AlbumInfo {
   tracks: TrackInfo[];
   unmatched: string[];
   matched: number;
+  cols: Record<string, string>;
 }
 
 export interface ClusterInfo {
@@ -41,6 +44,7 @@ export interface ClusterInfo {
   title: string;
   artist: string;
   files: string[];
+  cols: Record<string, string>;
 }
 
 export interface Status {
@@ -205,4 +209,11 @@ export interface PluginInfo {
   enabled: boolean;
   state: string;
   options: PluginOption[];
+}
+
+export interface ColumnInfo {
+  key: string;
+  title: string;
+  align: "left" | "right";
+  group: string;
 }

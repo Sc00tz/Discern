@@ -134,11 +134,11 @@ def create_app(engine: EngineLike) -> FastAPI:
 
     @app.get("/api/info")
     async def info() -> dict:
-        return {"version": __version__, "music_dirs": [str(p) for p in settings.music_dirs]}
+        return {"version": __version__, "music_dirs": [str(p) for p in settings.music_dirs], "columns": model.columns_catalog()}
 
     @app.get("/api/state")
-    async def state() -> dict:
-        snap = await run(engine.snapshot)
+    async def state(cols: str = "") -> dict:
+        snap = await run(engine.snapshot, [c for c in cols.split(",") if c])
         snap["revision"] = engine.revision
         return snap
 

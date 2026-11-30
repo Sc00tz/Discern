@@ -1,4 +1,4 @@
-import type { PluginInfo, ReleaseResult, VersionInfo, FsListing, MetadataView, NamingView, OptionInfo, OptionsView, OptionValue, PreviewRow, State } from "./types";
+import type { ColumnInfo, PluginInfo, ReleaseResult, VersionInfo, FsListing, MetadataView, NamingView, OptionInfo, OptionsView, OptionValue, PreviewRow, State } from "./types";
 
 async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
   const res = await fetch(path, {
@@ -22,8 +22,8 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
 export type Action = "add" | "load" | "move" | "cluster" | "lookup" | "scan" | "save" | "remove" | "refresh";
 
 export const api = {
-  info: () => request<{ version: string; music_dirs: string[] }>("GET", "/api/info"),
-  state: () => request<State>("GET", "/api/state"),
+  info: () => request<{ version: string; music_dirs: string[]; columns: ColumnInfo[] }>("GET", "/api/info"),
+  state: (cols: string[] = []) => request<State>("GET", `/api/state?cols=${encodeURIComponent(cols.join(","))}`),
   action: (action: Action, opts: { ids?: string[]; target?: string; text?: string; paths?: string[] } = {}) =>
     request<Record<string, unknown>>("POST", "/api/action", { action, ...opts }),
   metadata: (ids: string[]) => request<MetadataView>("POST", "/api/metadata", { ids }),

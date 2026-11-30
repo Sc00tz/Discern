@@ -15,6 +15,9 @@ naming scripts as the desktop app. A web interface laid out like Picard's sits o
 
 - **Files and clusters on the left, albums on the right**, as in Picard. Drag files or clusters onto an
   album or track to match them by hand.
+- **Columns**: right-click a header (or use the ☰ button) to show any of Picard's columns, plus
+  Release Type, Release Status, Release Country, Label and Original Year. Click a header to sort; drag
+  column edges and the dividers between panes to resize. Your choices are kept in the browser.
 - **Cluster**, **Lookup** (MusicBrainz search), **Scan** (AcoustID fingerprints), **Save**, **Remove**
   and **Refresh**.
 - **Load a release** by pasting its MusicBrainz link or ID.

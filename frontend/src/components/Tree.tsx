@@ -1,5 +1,6 @@
 import { useState, type CSSProperties, type DragEvent, type MouseEvent } from "react";
 import type { FileInfo } from "../types";
+import type { ColumnSpec, PaneView } from "../layout";
 import { formatLength, type Row } from "../tree";
 import { ColumnHandle } from "./ColumnHandle";
 import { Icon } from "./Icons";
@@ -53,14 +54,39 @@ interface Props {
   onDrop: (target: string, ids: string[]) => void;
   onFocus: () => void;
   onContextMenu: (row: Row, index: number, x: number, y: number) => void;
-  /** Title and Length column widths in pixels; Artist takes the rest. */
-  cols: [number, number];
-  defaultCols: [number, number];
-  onCols: (cols: [number, number]) => void;
+  /** The columns shown, their widths and the sort order. */
+  view: PaneView;
+  defaultTitleWidth: number;
+  /** Column titles and alignment, by key. */
+  columnInfo: Record<string, { title: string; align: "left" | "right" }>;
+  onView: (view: PaneView) => void;
+  /** Open the menu to choose the columns, at the given screen position. */
+  onColumnsMenu: (x: number, y: number) => void;
 }
 
-export function Tree({ label, rows, selected, focused, emptyHint, onRowClick, onToggle, onDragIds, onDrop, onFocus, onContextMenu, cols, defaultCols, onCols }: Props) {
-  const [titleW, lengthW] = cols;
+/** The text of one cell. */
+function cellText(row: Row, key: string): string {
+  if (key === "~length") return formatLength(row.length);
+  if (key === "artist" && row.artist) return row.artist;
+  return row.cols[key] ?? "";
+}
+
+export function Tree(props: Props) {
+  const { label, rows, selected, focused, emptyHint, onRowClick, onToggle, onDragIds, onDrop, onFocus, onContextMenu, view, defaultTitleWidth, columnInfo, onView, onColumnsMenu } = props;
+  const cols: ColumnSpec[] = view.cols;
+  const template = [`${view.title}px`, ...cols.map((c, i) => (i === cols.length - 1 ? `minmax(${c.width}px, 1fr)` : `${c.width}px`))].join(" ");
+  const setWidth = (key: string, width: number) => onView({ ...view, cols: cols.map((c) => (c.key === key ? { ...c, width } : c)) });
+  // Click a header: sort up, then down, then back to the original order.
+  const sortOn = (key: string) => {
+    const s = view.sort;
+    const next = !s || s.key !== key ? { key, desc: false } : !s.desc ? { key, desc: true } : null;
+    onView({ ...view, sort: next });
+  };
+  const arrow = (key: string) => (view.sort?.key === key ? (view.sort.desc ? " ▾" : " ▴") : "");
+  const headerMenu = (e: MouseEvent) => {
+    e.preventDefault();
+    onColumnsMenu(e.clientX, e.clientY);
+  };
   const [dropKey, setDropKey] = useState<string | null>(null);
 
   const dragStart = (row: Row, ev: DragEvent) => {
@@ -95,18 +121,35 @@ export function Tree({ label, rows, selected, focused, emptyHint, onRowClick, on
       className={`pane${focused ? " focused" : ""}`}
       aria-label={label}
       onMouseDown={onFocus}
-      style={{ "--tree-cols": `${titleW}px ${lengthW}px minmax(80px, 1fr)` } as CSSProperties}
+      style={{ "--tree-cols": template } as CSSProperties}
     >
-      <div className="tree-head" role="row">
-        <span>
-          Title
-          <ColumnHandle label="Title" width={titleW} min={120} max={1600} onWidth={(w) => onCols([w, lengthW])} onReset={() => onCols([defaultCols[0], lengthW])} />
+      <div className="tree-head" role="row" onContextMenu={headerMenu}>
+        <span className="sortable" onClick={() => sortOn("title")} title="Sort by title (right-click to choose columns)">
+          <button
+            className="cols-btn"
+            aria-label="Choose columns"
+            title="Choose columns"
+            onClick={(e) => {
+              e.stopPropagation();
+              const r = e.currentTarget.getBoundingClientRect();
+              onColumnsMenu(r.left, r.bottom + 2);
+            }}
+          >
+            <Icon name="options" size={12} />
+          </button>
+          Title{arrow("title")}
+          <ColumnHandle label="Title" width={view.title} min={120} max={2000} onWidth={(w) => onView({ ...view, title: w })} onReset={() => onView({ ...view, title: defaultTitleWidth })} />
         </span>
-        <span className="num">
-          Length
-          <ColumnHandle label="Length" width={lengthW} min={44} max={200} onWidth={(w) => onCols([titleW, w])} onReset={() => onCols([titleW, defaultCols[1]])} />
-        </span>
-        <span>Artist</span>
+        {cols.map((c) => {
+          const info = columnInfo[c.key];
+          return (
+            <span key={c.key} className={`sortable${info?.align === "right" ? " num" : ""}`} onClick={() => sortOn(c.key)} title={`Sort by ${info?.title ?? c.key}`}>
+              {info?.title ?? c.key}
+              {arrow(c.key)}
+              <ColumnHandle label={info?.title ?? c.key} width={c.width} min={36} max={2000} onWidth={(w) => setWidth(c.key, w)} onReset={() => setWidth(c.key, 120)} />
+            </span>
+          );
+        })}
       </div>
       <div className="tree-body" role="tree" aria-multiselectable="true" onDragLeave={(e) => e.currentTarget === e.target && setDropKey(null)}>
         {rows.map((row, index) => {
@@ -157,8 +200,14 @@ export function Tree({ label, rows, selected, focused, emptyHint, onRowClick, on
                 {row.extra && <span className="extra">{row.extra}</span>}
                 {row.kind === "file" && row.file?.state === "changed" && <span className="star" title="Unsaved changes">*</span>}
               </span>
-              <span className="cell num">{formatLength(row.length)}</span>
-              <span className="cell">{row.artist}</span>
+              {cols.map((c) => {
+                const text = cellText(row, c.key);
+                return (
+                  <span key={c.key} className={`cell${columnInfo[c.key]?.align === "right" ? " num" : ""}`} title={text.length > 30 ? text : undefined}>
+                    {text}
+                  </span>
+                );
+              })}
             </div>
           );
         })}

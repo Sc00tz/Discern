@@ -1,14 +1,28 @@
 import { useCallback, useEffect, useState, type PointerEvent as ReactPointerEvent } from "react";
 
 /** Pane and column sizes the user can drag, remembered in this browser. */
+export interface ColumnSpec {
+  key: string;
+  width: number;
+}
+
+export interface PaneView {
+  /** Width of the Title column, which is always shown first. */
+  title: number;
+  /** The other columns, in order. */
+  cols: ColumnSpec[];
+  /** Sorted by this column (``title`` included), or not sorted. */
+  sort: { key: string; desc: boolean } | null;
+}
+
 export interface Layout {
   /** Width of the left pane, as a fraction of the window. */
   leftFrac: number;
   /** Height of the tag panel, in pixels. */
   metaHeight: number;
-  /** Title and Length column widths of each tree, in pixels; Artist takes the rest. */
-  leftCols: [number, number];
-  rightCols: [number, number];
+  /** The columns of each tree. */
+  leftView: PaneView;
+  rightView: PaneView;
   /** Tag and Original Value column widths of the tag table; New Value takes the rest. */
   metaCols: [number, number];
 }
@@ -16,8 +30,8 @@ export interface Layout {
 export const DEFAULT_LAYOUT: Layout = {
   leftFrac: 0.5,
   metaHeight: 300,
-  leftCols: [340, 64],
-  rightCols: [380, 64],
+  leftView: { title: 340, cols: [{ key: "~length", width: 76 }, { key: "artist", width: 200 }], sort: null },
+  rightView: { title: 380, cols: [{ key: "~length", width: 76 }, { key: "artist", width: 200 }], sort: null },
   metaCols: [190, 420],
 };
 
@@ -26,7 +40,14 @@ const KEY = "discern.layout";
 function load(): Layout {
   try {
     const saved = JSON.parse(localStorage.getItem(KEY) ?? "null");
-    return saved ? { ...DEFAULT_LAYOUT, ...saved } : DEFAULT_LAYOUT;
+    if (!saved) return DEFAULT_LAYOUT;
+    const valid = (v: unknown) => !!v && typeof v === "object" && Array.isArray((v as PaneView).cols) && typeof (v as PaneView).title === "number";
+    return {
+      ...DEFAULT_LAYOUT,
+      ...saved,
+      leftView: valid(saved.leftView) ? saved.leftView : DEFAULT_LAYOUT.leftView,
+      rightView: valid(saved.rightView) ? saved.rightView : DEFAULT_LAYOUT.rightView,
+    };
   } catch {
     return DEFAULT_LAYOUT;
   }
