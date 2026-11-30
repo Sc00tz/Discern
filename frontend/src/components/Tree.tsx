@@ -1,6 +1,7 @@
-import { useState, type DragEvent, type MouseEvent } from "react";
+import { useState, type CSSProperties, type DragEvent, type MouseEvent } from "react";
 import type { FileInfo } from "../types";
 import { formatLength, type Row } from "../tree";
+import { ColumnHandle } from "./ColumnHandle";
 import { Icon } from "./Icons";
 
 const ICONS: Record<Row["kind"], string> = {
@@ -52,9 +53,14 @@ interface Props {
   onDrop: (target: string, ids: string[]) => void;
   onFocus: () => void;
   onContextMenu: (row: Row, index: number, x: number, y: number) => void;
+  /** Title and Length column widths in pixels; Artist takes the rest. */
+  cols: [number, number];
+  defaultCols: [number, number];
+  onCols: (cols: [number, number]) => void;
 }
 
-export function Tree({ label, rows, selected, focused, emptyHint, onRowClick, onToggle, onDragIds, onDrop, onFocus, onContextMenu }: Props) {
+export function Tree({ label, rows, selected, focused, emptyHint, onRowClick, onToggle, onDragIds, onDrop, onFocus, onContextMenu, cols, defaultCols, onCols }: Props) {
+  const [titleW, lengthW] = cols;
   const [dropKey, setDropKey] = useState<string | null>(null);
 
   const dragStart = (row: Row, ev: DragEvent) => {
@@ -85,10 +91,21 @@ export function Tree({ label, rows, selected, focused, emptyHint, onRowClick, on
   };
 
   return (
-    <section className={`pane${focused ? " focused" : ""}`} aria-label={label} onMouseDown={onFocus}>
+    <section
+      className={`pane${focused ? " focused" : ""}`}
+      aria-label={label}
+      onMouseDown={onFocus}
+      style={{ "--tree-cols": `${titleW}px ${lengthW}px minmax(80px, 1fr)` } as CSSProperties}
+    >
       <div className="tree-head" role="row">
-        <span>Title</span>
-        <span className="num">Length</span>
+        <span>
+          Title
+          <ColumnHandle label="Title" width={titleW} min={120} max={1600} onWidth={(w) => onCols([w, lengthW])} onReset={() => onCols([defaultCols[0], lengthW])} />
+        </span>
+        <span className="num">
+          Length
+          <ColumnHandle label="Length" width={lengthW} min={44} max={200} onWidth={(w) => onCols([titleW, w])} onReset={() => onCols([titleW, defaultCols[1]])} />
+        </span>
         <span>Artist</span>
       </div>
       <div className="tree-body" role="tree" aria-multiselectable="true" onDragLeave={(e) => e.currentTarget === e.target && setDropKey(null)}>

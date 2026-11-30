@@ -78,7 +78,7 @@ textarea {
 
 .app {
   display: grid;
-  grid-template-rows: auto minmax(0, 1fr) minmax(180px, 36vh) auto;
+  grid-template-rows: auto minmax(0, 1fr) 5px var(--meta-h, 300px) auto;
   height: 100%;
 }
 
@@ -223,8 +223,7 @@ button:focus-visible {
 /* ----- panes ----- */
 .panes {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  gap: 1px;
+  grid-template-columns: minmax(0, var(--left-w, 50%)) 5px minmax(0, 1fr);
   background: var(--border);
   min-height: 0;
 }
@@ -232,32 +231,78 @@ button:focus-visible {
   display: flex;
   flex-direction: column;
   min-height: 0;
+  min-width: 0;
+  overflow: auto;
   background: var(--panel);
 }
 .tree-head,
 .row {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 64px minmax(0, 0.55fr);
+  grid-template-columns: var(--tree-cols, minmax(0, 1fr) 64px minmax(0, 0.55fr));
   align-items: center;
+  min-width: max-content;
 }
 .tree-head {
+  position: sticky;
+  top: 0;
+  z-index: 2;
   padding: 4px 0;
   border-bottom: 1px solid var(--border);
   background: var(--panel-2);
   color: var(--text-2);
   font-size: 12px;
 }
-.tree-head span {
+.tree-head > span,
+.meta-head > span {
+  position: relative;
   padding: 0 8px;
+}
+.col-handle {
+  position: absolute;
+  top: -4px;
+  bottom: -4px;
+  right: -4px;
+  width: 9px;
+  padding: 0 !important;
+  cursor: col-resize;
+  z-index: 3;
+}
+.col-handle::after {
+  content: "";
+  position: absolute;
+  left: 4px;
+  top: 4px;
+  bottom: 4px;
+  width: 1px;
+  background: var(--border-strong);
+}
+.col-handle:hover::after {
+  background: var(--accent);
+  width: 2px;
+}
+.splitter {
+  background: var(--border);
+  touch-action: none;
+}
+.splitter:hover {
+  background: var(--accent);
+}
+.splitter.vertical {
+  cursor: col-resize;
+}
+.splitter.horizontal {
+  cursor: row-resize;
+}
+body.dragging,
+body.dragging * {
+  user-select: none !important;
 }
 .num {
   text-align: right;
   font-variant-numeric: tabular-nums;
 }
 .tree-body {
-  overflow: auto;
-  flex: 1;
-  min-height: 0;
+  flex: 1 0 auto;
 }
 .row {
   height: 24px;
@@ -400,7 +445,6 @@ button:focus-visible {
 .metadata {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 200px;
-  border-top: 1px solid var(--border-strong);
   background: var(--panel);
   min-height: 0;
 }
@@ -408,28 +452,29 @@ button:focus-visible {
   display: flex;
   flex-direction: column;
   min-height: 0;
+  min-width: 0;
+  overflow: auto;
   border-right: 1px solid var(--border);
 }
 .meta-head,
 .meta-row {
   display: grid;
-  grid-template-columns: minmax(120px, 0.6fr) minmax(0, 1fr) minmax(0, 1fr) 52px;
+  grid-template-columns: var(--meta-cols, minmax(120px, 0.6fr) minmax(0, 1fr) minmax(0, 1fr) 52px);
   align-items: center;
+  min-width: max-content;
 }
 .meta-head {
+  position: sticky;
+  top: 0;
+  z-index: 2;
   padding: 4px 0;
   background: var(--panel-2);
   border-bottom: 1px solid var(--border);
   color: var(--text-2);
   font-size: 12px;
 }
-.meta-head span {
-  padding: 0 8px;
-}
 .meta-body {
-  overflow: auto;
-  flex: 1;
-  min-height: 0;
+  flex: 1 0 auto;
 }
 .meta-row {
   min-height: 23px;
@@ -776,11 +821,15 @@ textarea.code {
 /* ----- narrow screens ----- */
 @media (max-width: 760px) {
   .app {
-    grid-template-rows: auto minmax(0, 1fr) minmax(180px, 40vh) auto;
+    grid-template-rows: auto minmax(0, 1fr) 0 minmax(180px, 40vh) auto;
   }
   .panes {
     grid-template-columns: 1fr;
     grid-template-rows: 1fr 1fr;
+    gap: 1px;
+  }
+  .splitter {
+    display: none;
   }
   .tool span {
     display: none;

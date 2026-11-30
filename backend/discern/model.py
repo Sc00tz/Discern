@@ -417,10 +417,49 @@ def _describe(name: str, title: str | None = None, locked: dict[str, str] | None
     }
 
 
+# Which cover Picard downloads first. Picard 3 starts with the release group's cover (PICARD-2109),
+# the image MusicBrainz shows for the album as a whole, which can come from another edition.
+COVER_SOURCES = [
+    ("release", "This release's own cover (falls back to the album's usual cover)"),
+    ("release_group", "The album's usual cover, whichever edition it comes from (Picard's default)"),
+]
+_RELEASE_PROVIDER = "Cover Art Archive"
+_GROUP_PROVIDER = "CaaReleaseGroup"
+
+
+def _cover_source() -> str:
+    names = [p[0] for p in get_config().setting["ca_providers"]]
+    if _RELEASE_PROVIDER in names and _GROUP_PROVIDER in names and names.index(_RELEASE_PROVIDER) < names.index(_GROUP_PROVIDER):
+        return "release"
+    return "release_group"
+
+
+def _set_cover_source(source: str) -> list:
+    providers = [list(p) for p in get_config().setting["ca_providers"]]
+    by_name = {p[0]: p for p in providers}
+    for name in (_RELEASE_PROVIDER, _GROUP_PROVIDER):
+        by_name.setdefault(name, [name, True])
+        by_name[name][1] = True
+    first, second = (_RELEASE_PROVIDER, _GROUP_PROVIDER) if source == "release" else (_GROUP_PROVIDER, _RELEASE_PROVIDER)
+    rest = [p for p in providers if p[0] not in {first, second}]
+    return [tuple(by_name[first]), tuple(by_name[second]), *(tuple(p) for p in rest)]
+
+
 def options_view(locked: dict[str, str] | None = None) -> dict:
     groups = []
     for title, items in OPTION_GROUPS:
         described = [d for d in (_describe(n, t, locked) for n, t in items) if d]
+        if title == "Cover art":
+            described.insert(0, {
+                "name": "cover_source",
+                "title": "Cover art to use",
+                "type": "choice",
+                "choices": [{"value": v, "label": label} for v, label in COVER_SOURCES],
+                "value": _cover_source(),
+                "default": "release_group",
+                "editable": True,
+                "locked": None,
+            })
         if described:
             groups.append({"title": title, "options": described})
     return {"groups": groups, "naming": naming_view(), "picard_version": PICARD_VERSION_STR}
@@ -467,6 +506,12 @@ def _coerce(option: Option, kind: str, value: Any) -> Any:
 def set_options(roots: MusicRoots, values: dict[str, Any], locked: dict[str, str] | None = None) -> dict:
     config = get_config()
     staged = {}
+    values = dict(values)
+    if "cover_source" in values:
+        source = values.pop("cover_source")
+        if source not in dict(COVER_SOURCES):
+            raise ActionError("cover_source: unknown choice")
+        staged["ca_providers"] = _set_cover_source(source)
     for name, value in values.items():
         if name in (locked or {}):
             raise ActionError(f"{name}: {(locked or {})[name]}")

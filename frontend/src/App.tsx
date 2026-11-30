@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type MouseEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent, type MouseEvent } from "react";
 import { api, watchRevisions, type Action } from "./api";
 import { BrowseDialog } from "./components/BrowseDialog";
 import { ContextMenu, type MenuEntry } from "./components/ContextMenu";
@@ -7,6 +7,7 @@ import { MetadataPanel } from "./components/MetadataPanel";
 import { OptionsDialog } from "./components/OptionsDialog";
 import { ReleasesDialog } from "./components/ReleasesDialog";
 import { Tree } from "./components/Tree";
+import { clamp, DEFAULT_LAYOUT, startDrag, useLayout } from "./layout";
 import { leftRows, rightRows, type Row } from "./tree";
 import type { MetadataView, State } from "./types";
 
@@ -40,6 +41,9 @@ export default function App() {
   const [menu, setMenu] = useState<{ x: number; y: number; items: MenuEntry[] } | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const [loadText, setLoadText] = useState("");
+  const [layout, setLayout] = useLayout();
+  const [adding, setAdding] = useState(0);
+  const panesRef = useRef<HTMLElement>(null);
   const revision = useRef(-1);
   const fetching = useRef(false);
   const again = useRef(false);
@@ -296,8 +300,18 @@ export default function App() {
   const lastMessage = state?.messages.length ? state.messages[state.messages.length - 1] : null;
   const has = selectedIds.length > 0;
 
+  const addPaths = async (paths: string[]) => {
+    // Picard reads every folder before the files appear, which takes a while on network drives.
+    setAdding((n) => n + 1);
+    try {
+      await run("add", { paths });
+    } finally {
+      setAdding((n) => n - 1);
+    }
+  };
+
   return (
-    <div className="app">
+    <div className="app" style={{ "--meta-h": `${layout.metaHeight}px`, "--left-w": `${layout.leftFrac * 100}%` } as CSSProperties}>
       <header className="toolbar">
         <div className="brand" title="Discern, powered by MusicBrainz Picard">
           <img src="/favicon.svg" alt="" width={22} height={22} />
@@ -347,7 +361,7 @@ export default function App() {
         </button>
       </header>
 
-      <main className="panes">
+      <main className="panes" ref={panesRef}>
         <Tree
           label="Files and clusters"
           rows={left}
@@ -360,6 +374,22 @@ export default function App() {
           onDrop={(target, ids) => run("move", { ids, target })}
           onFocus={() => setFocus("left")}
           onContextMenu={contextMenu("left")}
+          cols={layout.leftCols}
+          defaultCols={DEFAULT_LAYOUT.leftCols}
+          onCols={(leftCols) => setLayout({ leftCols })}
+        />
+        <div
+          className="splitter vertical"
+          role="separator"
+          aria-orientation="vertical"
+          aria-label="Resize the panes"
+          title="Drag to resize, double-click to reset"
+          onPointerDown={(e) => {
+            const start = layout.leftFrac;
+            const width = panesRef.current?.clientWidth || window.innerWidth;
+            startDrag(e, (dx) => setLayout({ leftFrac: clamp(start + dx / width, 0.15, 0.85) }));
+          }}
+          onDoubleClick={() => setLayout({ leftFrac: DEFAULT_LAYOUT.leftFrac })}
         />
         <Tree
           label="Albums"
@@ -373,10 +403,32 @@ export default function App() {
           onDrop={(target, ids) => run("move", { ids, target })}
           onFocus={() => setFocus("right")}
           onContextMenu={contextMenu("right")}
+          cols={layout.rightCols}
+          defaultCols={DEFAULT_LAYOUT.rightCols}
+          onCols={(rightCols) => setLayout({ rightCols })}
         />
       </main>
 
-      <MetadataPanel view={meta} hasSelection={editIds.length > 0} onEdit={editTag} />
+      <div
+        className="splitter horizontal"
+        role="separator"
+        aria-orientation="horizontal"
+        aria-label="Resize the tag panel"
+        title="Drag to resize, double-click to reset"
+        onPointerDown={(e) => {
+          const start = layout.metaHeight;
+          startDrag(e, (_dx, dy) => setLayout({ metaHeight: clamp(start - dy, 120, window.innerHeight - 220) }));
+        }}
+        onDoubleClick={() => setLayout({ metaHeight: DEFAULT_LAYOUT.metaHeight })}
+      />
+      <MetadataPanel
+        view={meta}
+        hasSelection={editIds.length > 0}
+        onEdit={editTag}
+        cols={layout.metaCols}
+        defaultCols={DEFAULT_LAYOUT.metaCols}
+        onCols={(metaCols) => setLayout({ metaCols })}
+      />
 
       <footer className="statusbar" aria-live="polite">
         {!connected && <span className="error-text">Can't reach the Discern server; retrying…</span>}
@@ -385,7 +437,8 @@ export default function App() {
             <span>Files: {status.files}</span>
             <span>Pending files: {status.pending_files}</span>
             <span>Pending web requests: {status.pending_requests}</span>
-            {status.busy && <span className="busy">Working…</span>}
+            {adding > 0 && <span className="busy">Adding files… (reading folders)</span>}
+            {status.busy && !adding && <span className="busy">Working…</span>}
           </>
         )}
         <span className="spacer" />
@@ -413,7 +466,7 @@ export default function App() {
           onError={showError}
         />
       )}
-      {dialog === "browse" && <BrowseDialog onAdd={(paths) => run("add", { paths })} onClose={() => setDialog(null)} />}
+      {dialog === "browse" && <BrowseDialog onAdd={addPaths} onClose={() => setDialog(null)} />}
       {dialog === "options" && <OptionsDialog selection={editIds} onClose={() => setDialog(null)} onError={showError} />}
     </div>
   );

@@ -33,8 +33,10 @@ export function BrowseDialog({ onAdd, onClose }: Props) {
     setChecked(next);
   };
 
-  const add = async (paths: string[]) => {
-    await onAdd(paths);
+  const add = (paths: string[]) => {
+    // Close straight away: reading big or network folders can take a while, and the
+    // status bar shows the progress.
+    onAdd(paths);
     onClose();
   };
 

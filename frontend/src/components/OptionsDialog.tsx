@@ -26,6 +26,21 @@ function OptionField({ opt, value, onChange }: { opt: OptionInfo; value: OptionV
       </div>
     );
   }
+  if (opt.type === "choice" && opt.choices) {
+    return (
+      <div className="field">
+        <label htmlFor={id}>{opt.title}</label>
+        <select id={id} value={String(value)} onChange={(e) => onChange(e.target.value)}>
+          {opt.choices.map((c) => (
+            <option key={c.value} value={c.value}>
+              {c.label}
+            </option>
+          ))}
+        </select>
+        {opt.name === "cover_source" && <span className="hint">Applies to albums loaded from now on; use Refresh on an album to fetch its cover again.</span>}
+      </div>
+    );
+  }
   if (opt.type === "bool") {
     return (
       <label className="field check" htmlFor={id}>

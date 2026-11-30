@@ -104,3 +104,18 @@ def test_locked_options_cant_be_changed(loaded):
         model.set_options(loaded.roots, {"acoustid_apikey": "other"}, locked)
     opt = next(o for g in model.options_view(locked)["groups"] for o in g["options"] if o["name"] == "acoustid_apikey")
     assert opt["editable"] is False and "DISCERN_ACOUSTID_KEY" in opt["locked"]
+
+
+def test_cover_source_reorders_picards_providers(loaded):
+    def source():
+        groups = model.options_view()["groups"]
+        return next(o for g in groups for o in g["options"] if o["name"] == "cover_source")["value"]
+
+    model.set_options(loaded.roots, {"cover_source": "release"})
+    assert source() == "release"
+    names = [p[0] for p in model.get_config().setting["ca_providers"]]
+    assert names.index("Cover Art Archive") < names.index("CaaReleaseGroup")
+    model.set_options(loaded.roots, {"cover_source": "release_group"})
+    assert source() == "release_group"
+    with pytest.raises(model.ActionError):
+        model.set_options(loaded.roots, {"cover_source": "nonsense"})

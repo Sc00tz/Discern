@@ -119,6 +119,7 @@ export interface OptionInfo {
   default: OptionValue;
   editable: boolean;
   locked: string | null;
+  choices?: { value: string; label: string }[];
 }
 
 export interface NamingScript {
