@@ -55,7 +55,7 @@ To build the image yourself: `docker build -t discern .`
 | `PUID` / `PGID` | `1000` | User and group Discern runs as. Files it writes belong to them. |
 | `DISCERN_PASSWORD` | *(none)* | Requires this password (any user name) in the browser. |
 | `DISCERN_ACOUSTID_KEY` | *(none)* | Your AcoustID API key, for **Scan**. When set, it can't be changed in Options. |
-| `DISCERN_MUSIC_DIRS` | `/music` | Folders Discern may read, tag and move files in. Separate several with `:`. |
+| `DISCERN_MUSIC_DIRS` | every folder you mount | Folders Discern may read, tag and move files in. By default, every folder mounted into the container (except `/config`). Set it, separated by `:`, to limit Discern to some of them. |
 | `DISCERN_PORT` | `8080` | Port inside the container. |
 | `TZ` | | Time zone for log timestamps. |
 

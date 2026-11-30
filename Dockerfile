@@ -53,7 +53,6 @@ COPY docker/entrypoint.sh /entrypoint.sh
 
 ENV PYTHONPATH=/opt/picard:/app \
     PYTHONUNBUFFERED=1 \
-    DISCERN_MUSIC_DIRS=/music \
     DISCERN_CONFIG_DIR=/config \
     DISCERN_STATIC_DIR=/app/ui \
     DISCERN_PORT=8080 \
