@@ -167,7 +167,7 @@ def fingerprint(app: Any) -> int:
 # ----- actions ----------------------------------------------------------------
 
 
-def _files_of(objs: Iterable[Any]) -> list[File]:
+def files_of(objs: Iterable[Any]) -> list[File]:
     files: list[File] = []
     for obj in objs:
         if isinstance(obj, File):
@@ -203,7 +203,7 @@ def run_action(ids: ObjectIds, roots: MusicRoots, action: str, oids: list[str], 
         dest = ids.get(target or "")
         if dest is None:
             raise ActionError("unknown drop target")
-        files = _files_of(objs)
+        files = files_of(objs)
         if isinstance(dest, ClusterList):
             w.cluster(files)
         else:
@@ -534,7 +534,7 @@ def naming_preview(ids: ObjectIds, roots: MusicRoots, oids: list[str], script: s
     """Where saving would put the selected files (or the first files loaded), with the given script."""
     setting = get_config().setting
     objs = ids.resolve(oids) if oids else []
-    files = _files_of(objs) if objs else list(workspace().files.values())
+    files = files_of(objs) if objs else list(workspace().files.values())
     text = script if script is not None else get_file_naming_script(setting)
     settings = setting.as_dict()
     applies = bool(settings["rename_files"] or settings["move_files"])

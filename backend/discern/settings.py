@@ -52,6 +52,9 @@ class Settings:
             path = self.config_dir / sub
             path.mkdir(parents=True, exist_ok=True)
             os.environ.setdefault(var, str(path))
+        plugins = self.config_dir / "plugins"
+        plugins.mkdir(parents=True, exist_ok=True)
+        os.environ.setdefault("PICARD_PLUGIN_DIR", str(plugins))
         runtime = self.config_dir / "xdg" / "runtime"
         runtime.mkdir(parents=True, exist_ok=True)
         runtime.chmod(0o700)

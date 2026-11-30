@@ -145,3 +145,63 @@ export interface PreviewRow {
   applies: boolean;
   error?: string;
 }
+
+export interface ReleaseResult {
+  mbid: string;
+  title: string;
+  artist: string;
+  date: string;
+  country: string;
+  format: string;
+  tracks: string;
+  label: string;
+  catnum: string;
+  barcode: string;
+  type: string;
+  status: string;
+  disambiguation: string;
+  score: number | null;
+  similarity: number | null;
+  loaded: boolean;
+}
+
+export interface VersionInfo {
+  mbid: string;
+  name: string;
+  extra: string;
+  year: string;
+  country: string;
+  format: string;
+  tracks: string;
+  label: string;
+  catnum: string;
+  barcode: string;
+  packaging: string;
+  disambiguation: string;
+  same_tracks: boolean;
+  preferred: boolean;
+  current: boolean;
+}
+
+export interface PluginOption {
+  name: string;
+  type: "bool" | "int" | "float" | "str" | "other";
+  value: boolean | number | string | null;
+  default: boolean | number | string | null;
+}
+
+export interface PluginInfo {
+  uuid: string;
+  id: string;
+  name: string;
+  version: string;
+  description: string;
+  authors: string[];
+  homepage: string;
+  url: string;
+  headless: boolean;
+  allowed_desktop: boolean;
+  enabled: boolean;
+  state: string;
+  options: PluginOption[];
+}

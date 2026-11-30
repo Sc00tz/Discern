@@ -12,7 +12,7 @@ from fastapi.responses import JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from . import __version__, model
+from . import __version__, model, releases
 from .paths import PathError
 from .settings import Settings
 
@@ -53,6 +53,28 @@ class NamingRequest(BaseModel):
     script: str | None = None
 
 
+class SearchRequest(BaseModel):
+    ids: list[str] = Field(default_factory=list)
+    query: str | None = None
+
+
+class UseReleaseRequest(BaseModel):
+    ids: list[str]
+    mbid: str
+
+
+class PluginInstallRequest(BaseModel):
+    url: str
+
+
+class PluginEnableRequest(BaseModel):
+    allow_desktop: bool = False
+
+
+class SwitchRequest(BaseModel):
+    mbid: str
+
+
 class PreviewRequest(BaseModel):
     ids: list[str] = Field(default_factory=list)
     script: str | None = None
@@ -81,6 +103,14 @@ def create_app(engine: EngineLike) -> FastAPI:
     async def run(fn: Any, *args: Any, **kwargs: Any) -> Any:
         """Read something on the Qt thread."""
         return await _wait(engine.submit(fn, *args, **kwargs))
+
+    async def later(fn: Any, *args: Any, timeout: float = 60) -> Any:
+        """Start something on the Qt thread that MusicBrainz answers later, and wait for the answer."""
+        pending = await run(fn, *args)
+        try:
+            return await asyncio.wait_for(_wait(pending), timeout)
+        except TimeoutError:
+            raise HTTPException(status_code=504, detail="MusicBrainz didn't answer in time; try again") from None
 
     async def change(fn: Any, *args: Any, **kwargs: Any) -> Any:
         """Change something on the Qt thread; browsers then refresh."""
@@ -123,6 +153,53 @@ def create_app(engine: EngineLike) -> FastAPI:
     @app.post("/api/metadata/edit")
     async def metadata_edit(req: EditRequest) -> dict:
         return await change(model.edit_tag, engine.ids, req.ids, req.tag, req.values, req.revert)
+
+    @app.post("/api/releases/search")
+    async def release_search(req: SearchRequest) -> dict:
+        query = req.query
+        out = await later(releases.search, engine.ids, req.ids, query)
+        out["query"] = query if query is not None else await run(releases.default_query, engine.ids, req.ids)
+        return out
+
+    @app.post("/api/releases/use")
+    async def release_use(req: UseReleaseRequest) -> dict:
+        return await change(releases.use_release, engine.ids, req.ids, req.mbid)
+
+    @app.get("/api/albums/{oid}/versions")
+    async def album_versions(oid: str) -> dict:
+        return await later(releases.versions, engine.ids, oid)
+
+    @app.post("/api/albums/{oid}/switch")
+    async def album_switch(oid: str, req: SwitchRequest) -> dict:
+        return await change(releases.switch_version, engine.ids, oid, req.mbid)
+
+    @app.get("/api/plugins")
+    async def plugins_list() -> dict:
+        return await run(lambda: engine.plugins.list())
+
+    @app.post("/api/plugins/install")
+    async def plugins_install(req: PluginInstallRequest) -> dict:
+        return await change(lambda: engine.plugins.install(req.url))
+
+    @app.post("/api/plugins/{uuid}/enable")
+    async def plugins_enable(uuid: str, req: PluginEnableRequest) -> dict:
+        return await change(lambda: engine.plugins.enable(uuid, req.allow_desktop))
+
+    @app.post("/api/plugins/{uuid}/disable")
+    async def plugins_disable(uuid: str) -> dict:
+        return await change(lambda: engine.plugins.disable(uuid))
+
+    @app.post("/api/plugins/{uuid}/update")
+    async def plugins_update(uuid: str) -> dict:
+        return await change(lambda: engine.plugins.update(uuid))
+
+    @app.delete("/api/plugins/{uuid}")
+    async def plugins_uninstall(uuid: str) -> dict:
+        return await change(lambda: engine.plugins.uninstall(uuid))
+
+    @app.put("/api/plugins/{uuid}/options")
+    async def plugins_options(uuid: str, values: dict[str, Any]) -> dict:
+        return await change(lambda: engine.plugins.set_options(uuid, values))
 
     @app.get("/api/image/{oid}/{which}/{index}")
     async def image(oid: str, which: str, index: int) -> Response:

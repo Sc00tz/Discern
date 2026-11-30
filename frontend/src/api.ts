@@ -1,4 +1,4 @@
-import type { FsListing, MetadataView, NamingView, OptionInfo, OptionsView, OptionValue, PreviewRow, State } from "./types";
+import type { PluginInfo, ReleaseResult, VersionInfo, FsListing, MetadataView, NamingView, OptionInfo, OptionsView, OptionValue, PreviewRow, State } from "./types";
 
 async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
   const res = await fetch(path, {
@@ -34,6 +34,18 @@ export const api = {
   allOptions: (q: string) => request<OptionInfo[]>("GET", `/api/options/all?q=${encodeURIComponent(q)}`),
   setOptions: (values: Record<string, OptionValue>) => request<{ saved: string[] }>("PUT", "/api/options", values),
   setNaming: (body: { id?: string | null; title?: string; script?: string }) => request<NamingView>("PUT", "/api/naming", body),
+  searchReleases: (ids: string[], query?: string) =>
+    request<{ releases: ReleaseResult[]; query: string; files: number }>("POST", "/api/releases/search", { ids, query }),
+  useRelease: (ids: string[], mbid: string) => request<{ files: number }>("POST", "/api/releases/use", { ids, mbid }),
+  albumVersions: (albumId: string) => request<{ versions: VersionInfo[]; total: number | null }>("GET", `/api/albums/${albumId}/versions`),
+  switchVersion: (albumId: string, mbid: string) => request<{ switched: string }>("POST", `/api/albums/${albumId}/switch`, { mbid }),
+  plugins: () => request<{ available: boolean; plugins: PluginInfo[] }>("GET", "/api/plugins"),
+  installPlugin: (url: string) => request<PluginInfo>("POST", "/api/plugins/install", { url }),
+  enablePlugin: (uuid: string, allowDesktop = false) => request<PluginInfo>("POST", `/api/plugins/${uuid}/enable`, { allow_desktop: allowDesktop }),
+  disablePlugin: (uuid: string) => request<PluginInfo>("POST", `/api/plugins/${uuid}/disable`),
+  updatePlugin: (uuid: string) => request<PluginInfo>("POST", `/api/plugins/${uuid}/update`),
+  uninstallPlugin: (uuid: string) => request<{ uninstalled: string }>("DELETE", `/api/plugins/${uuid}`),
+  setPluginOptions: (uuid: string, values: Record<string, boolean | number | string>) => request<PluginInfo>("PUT", `/api/plugins/${uuid}/options`, values),
   previewNaming: (ids: string[], script?: string) => request<PreviewRow[]>("POST", "/api/naming/preview", { ids, script }),
 };
 

@@ -8,9 +8,18 @@ from __future__ import annotations
 
 import os
 import shutil
+import tempfile
 from pathlib import Path
 
 import pytest
+
+# Before any test module imports Picard: some of its folders (plugins, cache, data) are
+# fixed at import time, and must never be the developer's own Picard folders.
+_SANDBOX = Path(tempfile.mkdtemp(prefix="discern-tests-"))
+for _var, _sub in (("PICARD_PLUGIN_DIR", "plugins"), ("XDG_CONFIG_HOME", "xdg/config"), ("XDG_CACHE_HOME", "xdg/cache"), ("XDG_DATA_HOME", "xdg/data")):
+    (_SANDBOX / _sub).mkdir(parents=True, exist_ok=True)
+    os.environ[_var] = str(_SANDBOX / _sub)
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 SAMPLES = ("test.mp3", "test.flac", "test.ogg")
 

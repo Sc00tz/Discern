@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type MouseEvent } from "react";
 import { api, watchRevisions, type Action } from "./api";
 import { BrowseDialog } from "./components/BrowseDialog";
+import { ContextMenu, type MenuEntry } from "./components/ContextMenu";
 import { Icon } from "./components/Icons";
 import { MetadataPanel } from "./components/MetadataPanel";
 import { OptionsDialog } from "./components/OptionsDialog";
+import { ReleasesDialog } from "./components/ReleasesDialog";
 import { Tree } from "./components/Tree";
 import { leftRows, rightRows, type Row } from "./tree";
 import type { MetadataView, State } from "./types";
@@ -34,6 +36,8 @@ export default function App() {
   const anchor = useRef<{ pane: Pane; index: number } | null>(null);
   const [meta, setMeta] = useState<MetadataView | null>(null);
   const [dialog, setDialog] = useState<"browse" | "options" | null>(null);
+  const [releases, setReleases] = useState<{ ids: string[]; albumId: string | null; title: string; tab: "search" | "versions" } | null>(null);
+  const [menu, setMenu] = useState<{ x: number; y: number; items: MenuEntry[] } | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const [loadText, setLoadText] = useState("");
   const revision = useRef(-1);
@@ -185,10 +189,75 @@ export default function App() {
     [selectedIds, run, showError, sel.pane],
   );
 
+  const describe = useCallback(
+    (ids: string[]) => {
+      if (!state) return "";
+      if (ids.length > 1) return `${ids.length} items`;
+      const id = ids[0];
+      const album = state.albums.find((a) => a.id === id);
+      if (album) return `${album.title} — ${album.artist}`;
+      const cluster = state.clusters.find((c) => c.id === id);
+      if (cluster) return `${cluster.title} — ${cluster.artist}`;
+      for (const a of state.albums) {
+        const t = a.tracks.find((tr) => tr.id === id);
+        if (t) return `${a.title} — ${a.artist}`;
+      }
+      return state.files[id]?.name ?? "";
+    },
+    [state],
+  );
+
+  /** Open the release chooser for ``ids`` (defaults to the selection). */
+  const openReleases = useCallback(
+    (tab: "search" | "versions", ids: string[] = editIds) => {
+      if (!ids.length || !state) {
+        showError("Select a cluster, an album or some files first.");
+        return;
+      }
+      const albumId = ids.length === 1 && state.albums.some((a) => a.id === ids[0]) ? ids[0] : null;
+      setReleases({ ids, albumId, title: describe(ids), tab });
+    },
+    [editIds, state, describe, showError],
+  );
+
+  const contextMenu = (pane: Pane) => (row: Row, _index: number, x: number, y: number) => {
+    setFocus(pane);
+    if (!row.id) return;
+    let ids = selectedIds;
+    if (!(sel.pane === pane && selectedSet.has(row.id))) {
+      ids = [row.id];
+      setSel({ pane, ids });
+    }
+    ids = ids.filter((i) => i !== "unclustered");
+    const forIds = (action: Action) => () => run(action, { ids: action === "cluster" && !ids.length ? ["unclustered"] : ids });
+    const isAlbum = row.kind === "album";
+    const items: MenuEntry[] = [];
+    if (row.kind === "unclustered") {
+      items.push({ label: "Cluster", shortcut: "Ctrl+U", onSelect: () => run("cluster", { ids: ["unclustered"] }) });
+    } else {
+      items.push({ label: "Search for other releases…", onSelect: () => openReleases("search", ids) });
+      if (isAlbum && ids.length === 1) items.push({ label: "Other versions…", onSelect: () => openReleases("versions", ids) });
+      items.push("separator");
+      if (row.kind === "file" || row.kind === "cluster") items.push({ label: "Cluster", shortcut: "Ctrl+U", onSelect: forIds("cluster") });
+      items.push({ label: "Lookup", shortcut: "Ctrl+L", onSelect: forIds("lookup") });
+      items.push({ label: "Scan", shortcut: "Ctrl+Y", onSelect: forIds("scan") });
+      if (isAlbum) items.push({ label: "Refresh", onSelect: forIds("refresh") });
+      items.push("separator");
+      items.push({ label: "Save", shortcut: "Ctrl+S", onSelect: forIds("save") });
+      items.push({ label: "Remove", shortcut: "Del", onSelect: forIds("remove") });
+      if (isAlbum) {
+        const mbid = state?.albums.find((a) => a.id === row.id)?.mbid;
+        items.push("separator");
+        items.push({ label: "Open on MusicBrainz", onSelect: () => mbid && window.open(`https://musicbrainz.org/release/${mbid}`, "_blank", "noopener") });
+      }
+    }
+    setMenu({ x, y, items });
+  };
+
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement;
-      if (dialog || target.closest("input, textarea, select")) return;
+      if (dialog || releases || target.closest("input, textarea, select")) return;
       const mod = e.metaKey || e.ctrlKey;
       const map: Record<string, Action> = { s: "save", u: "cluster", l: "lookup", y: "scan" };
       if (mod && map[e.key.toLowerCase()]) {
@@ -205,7 +274,7 @@ export default function App() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [act, dialog, selectedIds.length, focus, left, right]);
+  }, [act, dialog, releases, selectedIds.length, focus, left, right]);
 
   const load = async (e: FormEvent) => {
     e.preventDefault();
@@ -258,6 +327,9 @@ export default function App() {
           <button className="tool" onClick={() => act("refresh")} disabled={!has} title="Reload album data from MusicBrainz">
             <Icon name="refresh" /> <span>Refresh</span>
           </button>
+          <button className="tool" onClick={() => openReleases("search")} disabled={!editIds.length} title="Choose another release or version for the selection (also on right-click)">
+            <Icon name="disc" /> <span>Releases</span>
+          </button>
         </div>
         <form className="load-form" onSubmit={load}>
           <input
@@ -287,6 +359,7 @@ export default function App() {
           onDragIds={dragIds("left")}
           onDrop={(target, ids) => run("move", { ids, target })}
           onFocus={() => setFocus("left")}
+          onContextMenu={contextMenu("left")}
         />
         <Tree
           label="Albums"
@@ -299,6 +372,7 @@ export default function App() {
           onDragIds={dragIds("right")}
           onDrop={(target, ids) => run("move", { ids, target })}
           onFocus={() => setFocus("right")}
+          onContextMenu={contextMenu("right")}
         />
       </main>
 
@@ -327,6 +401,17 @@ export default function App() {
         <div className="toast" role="alert" onClick={() => setToast(null)}>
           {toast}
         </div>
+      )}
+      {menu && <ContextMenu x={menu.x} y={menu.y} items={menu.items} onClose={() => setMenu(null)} />}
+      {releases && (
+        <ReleasesDialog
+          ids={releases.ids}
+          albumId={releases.albumId}
+          title={releases.title}
+          initialTab={releases.tab}
+          onClose={() => setReleases(null)}
+          onError={showError}
+        />
       )}
       {dialog === "browse" && <BrowseDialog onAdd={(paths) => run("add", { paths })} onClose={() => setDialog(null)} />}
       {dialog === "options" && <OptionsDialog selection={editIds} onClose={() => setDialog(null)} onError={showError} />}

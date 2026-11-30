@@ -51,9 +51,10 @@ interface Props {
   onDragIds: (row: Row) => string[];
   onDrop: (target: string, ids: string[]) => void;
   onFocus: () => void;
+  onContextMenu: (row: Row, index: number, x: number, y: number) => void;
 }
 
-export function Tree({ label, rows, selected, focused, emptyHint, onRowClick, onToggle, onDragIds, onDrop, onFocus }: Props) {
+export function Tree({ label, rows, selected, focused, emptyHint, onRowClick, onToggle, onDragIds, onDrop, onFocus, onContextMenu }: Props) {
   const [dropKey, setDropKey] = useState<string | null>(null);
 
   const dragStart = (row: Row, ev: DragEvent) => {
@@ -115,6 +116,10 @@ export function Tree({ label, rows, selected, focused, emptyHint, onRowClick, on
               onDragOver={(e) => dragOver(row, e)}
               onDrop={(e) => drop(row, e)}
               onClick={(e) => onRowClick(row, index, e)}
+              onContextMenu={(e) => {
+                e.preventDefault();
+                onContextMenu(row, index, e.clientX, e.clientY);
+              }}
               onDoubleClick={() => row.expandable && onToggle(row)}
             >
               <span className="cell title" style={{ paddingLeft: 6 + row.depth * 18 }}>

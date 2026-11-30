@@ -18,6 +18,11 @@ naming scripts as the desktop app. A web interface laid out like Picard's sits o
 - **Cluster**, **Lookup** (MusicBrainz search), **Scan** (AcoustID fingerprints), **Save**, **Remove**
   and **Refresh**.
 - **Load a release** by pasting its MusicBrainz link or ID.
+- **Choose the release yourself**: **Releases** (toolbar or right-click) searches MusicBrainz for the
+  selected cluster, files or album, ranked by Picard's matching, with cover thumbnails. **Other versions**
+  lists every release of an album's release group (as Picard's "Other versions" menu does) and switches
+  the album to the one you pick, matching the files again.
+- **Plugins**: install Picard 3 plugins from their git repository under Options → Plugins.
 - **Original value and new value for every tag**, with additions, changes and removals highlighted.
   Double-click a new value to edit it. You can also undo a change, remove a tag or add a tag. Several
   selected items are edited together.
@@ -86,11 +91,24 @@ Shortcuts: `Ctrl/⌘+S` save, `Ctrl/⌘+U` cluster, `Ctrl/⌘+L` lookup, `Ctrl/�
 
 - **Your library and what's missing.** Discern will index the whole music folder and compare it with each
   artist's discography on MusicBrainz. This is the next milestone.
-- Choosing among the other releases a lookup found, and switching an album to another version of the release.
-- Picard plugins, MusicBrainz login (collections, ratings) and CD lookups.
+- Plugin menu actions and plugin options pages (their settings show as plain checkboxes and fields instead).
+- MusicBrainz login (collections, ratings) and CD lookups.
 - The working set lives in memory. Restarting the container forgets unsaved matches (saved files are safe).
 - One shared workspace: two browsers open at once see and change the same files.
 - English only.
+
+## Plugins
+
+Options → Plugins installs a Picard 3 plugin from its git URL, for example
+`https://github.com/izaz4141/picard-lrclib` for lyrics. Plugins and their settings are kept in `/config`.
+
+Picard loads a plugin without its desktop window only if the plugin says it supports that
+(`interfaces = ["headless"]` in its `MANIFEST.toml`). Most plugins predate that setting. For those,
+Discern offers **Enable anyway**. Their automatic parts, such as LRCLIB fetching lyrics when files are
+matched or saved, generally work. Their menu actions and dialogs don't, because there's no desktop window.
+A plugin that tries to open a dialog is logged instead, and any question it asks is answered "no".
+
+Plugins are code that runs inside Discern with access to your music folders. Install only ones you trust.
 
 ## How it works
 

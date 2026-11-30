@@ -26,6 +26,7 @@ from picard.notification import set_notifier_sink
 from PyQt6 import QtCore
 
 from . import __version__, model
+from .plugins import Plugins, make_dialogs_harmless
 from .paths import MusicRoots
 from .settings import Settings
 
@@ -125,11 +126,14 @@ class Engine:
         _identify_ourselves()
         self.app = HeadlessTagger([sys.argv[0]], config_file=str(self.settings.picard_config_file))
         set_notifier_sink(self.status_messages)
+        make_dialogs_harmless()
         if self.settings.acoustid_key:
             config = get_config()
             config.setting["acoustid_apikey"] = self.settings.acoustid_key
             config.sync()
         self._invoker = _Invoker()
+        self.plugins = Plugins(self.app, self.settings.config_dir / "discern.json")
+        self.plugins.load()
         self._timer = QtCore.QTimer()
         self._timer.timeout.connect(self._poll)
         self._timer.start(self.POLL_MS)

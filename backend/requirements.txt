@@ -12,3 +12,6 @@ charset-normalizer==3.5.3
 PyJWT==2.15.1
 tomlkit==0.15.3
 discid==1.4.2
+
+# Picard plugins are installed and updated with git
+pygit2==1.21.0

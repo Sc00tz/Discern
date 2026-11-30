@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { api } from "../api";
 import type { NamingView, OptionInfo, OptionsView, OptionValue, PreviewRow } from "../types";
 import { Icon } from "./Icons";
+import { PluginsTab } from "./PluginsTab";
 
 interface Props {
   selection: string[];
@@ -9,7 +10,7 @@ interface Props {
   onError: (message: string) => void;
 }
 
-type Tab = "general" | "naming" | "advanced";
+type Tab = "general" | "naming" | "plugins" | "advanced";
 
 function listText(v: OptionValue): string {
   return Array.isArray(v) ? v.join("\n") : String(v ?? "");
@@ -231,9 +232,9 @@ export function OptionsDialog({ selection, onClose, onError }: Props) {
         <header>
           <h2 id="options-title">Options</h2>
           <nav className="tabs" role="tablist">
-            {(["general", "naming", "advanced"] as Tab[]).map((t) => (
+            {(["general", "naming", "plugins", "advanced"] as Tab[]).map((t) => (
               <button key={t} role="tab" aria-selected={tab === t} className={tab === t ? "active" : ""} onClick={() => setTab(t)}>
-                {t === "general" ? "General" : t === "naming" ? "File naming script" : "All options"}
+                {{ general: "General", naming: "File naming script", plugins: "Plugins", advanced: "All options" }[t]}
               </button>
             ))}
           </nav>
@@ -256,6 +257,7 @@ export function OptionsDialog({ selection, onClose, onError }: Props) {
             </div>
           )}
           {view && tab === "naming" && <NamingTab naming={view.naming} setNaming={(n) => setView({ ...view, naming: n })} selection={selection} onError={onError} />}
+          {tab === "plugins" && <PluginsTab onError={onError} />}
           {tab === "advanced" && <AdvancedTab onError={onError} />}
         </div>
         {tab === "general" && (
