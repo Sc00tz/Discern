@@ -1,0 +1,14 @@
+# Discern's web layer
+fastapi==0.165.0
+uvicorn[standard]==0.55.0
+
+# What MusicBrainz Picard's engine needs (Picard itself is installed from source, see Dockerfile)
+PyQt6==6.12.1
+PyQt6-Qt6==6.12.1
+mutagen==1.48.1
+PyYAML==6.0.4
+Markdown==3.11.4
+charset-normalizer==3.5.3
+PyJWT==2.15.1
+tomlkit==0.15.3
+discid==1.4.2

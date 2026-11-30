@@ -1,0 +1,23 @@
+services:
+  discern:
+    image: ghcr.io/sc00tz/discern:latest
+    # Or build it yourself from this folder:
+    # build: .
+    container_name: discern
+    ports:
+      - "8080:8080"
+    environment:
+      # Discern reads and writes your music as this user and group (see `id` on the host).
+      PUID: "1000"
+      PGID: "1000"
+      TZ: "America/Chicago"
+      # Ask for this password in the browser (any user name). Recommended unless only you can reach the port.
+      # DISCERN_PASSWORD: "change-me"
+      # Your AcoustID API key, needed to identify files by fingerprint (Scan). Free at https://acoustid.org/api-key
+      # DISCERN_ACOUSTID_KEY: "your-key"
+    volumes:
+      # Picard's settings, naming scripts and cache.
+      - ./config:/config
+      # Your music. Discern can only see, tag and move files inside the folders mounted here.
+      - /path/to/your/music:/music
+    restart: unless-stopped

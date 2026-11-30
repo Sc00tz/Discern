@@ -1,0 +1,47 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Picard version used by the image
+        id: picard
+        run: echo "ref=$(sed -n 's/^ARG PICARD_REF=//p' Dockerfile)" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v4
+        with:
+          repository: metabrainz/picard
+          ref: ${{ steps.picard.outputs.ref }}
+          path: picard
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: System libraries Qt and Picard load
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libegl1 libgl1 libxkbcommon0 libdiscid0 libfontconfig1
+      - run: pip install -r backend/requirements-dev.txt
+      - name: Tests
+        working-directory: backend
+        env:
+          PYTHONPATH: ${{ github.workspace }}/picard
+          QT_QPA_PLATFORM: offscreen
+        run: python -m pytest -q
+
+  frontend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - run: npm run build
