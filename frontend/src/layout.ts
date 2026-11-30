@@ -31,7 +31,7 @@ export const DEFAULT_LAYOUT: Layout = {
   leftFrac: 0.5,
   metaHeight: 300,
   leftView: { title: 340, cols: [{ key: "~length", width: 76 }, { key: "artist", width: 200 }], sort: null },
-  rightView: { title: 380, cols: [{ key: "~length", width: 76 }, { key: "artist", width: 200 }], sort: null },
+  rightView: { title: 380, cols: [{ key: "~length", width: 76 }, { key: "artist", width: 200 }, { key: "~match", width: 80 }], sort: null },
   metaCols: [190, 420],
 };
 

@@ -14,7 +14,9 @@ naming scripts as the desktop app. A web interface laid out like Picard's sits o
 ## What works
 
 - **Files and clusters on the left, albums on the right**, as in Picard. Drag files or clusters onto an
-  album or track to match them by hand.
+  album or track to match them by hand; drag tracks or files back onto the left pane to unmatch them.
+- **Match quality as Picard shows it**: each track's icon fills from red to green with how well its file
+  matches, poor matches are tinted red, and the Match column gives the percentage.
 - **Columns**: right-click a header (or use the ☰ button) to show any of Picard's columns, plus
   Release Type, Release Status, Release Country, Label and Original Year. Click a header to sort; drag
   column edges and the dividers between panes to resize. Your choices are kept in the browser.
@@ -149,4 +151,5 @@ cd frontend && npm install && npm run dev
 ## License
 
 GPL-2.0-or-later, the same as MusicBrainz Picard, whose code Discern runs. See [LICENSE](LICENSE).
+The match and file icons in `frontend/public/picard-icons/` are MusicBrainz Picard's, under the same license.
 MusicBrainz and Picard are trademarks of the MetaBrainz Foundation.

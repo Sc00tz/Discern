@@ -1,4 +1,7 @@
 :root {
+  /* Picard's "match_similarity_low" colour, and how strong a bad match's tint gets (60/255, 90/255 dark). */
+  --match-low: #df7d7d;
+  --tint-max: 24%;
   --bg: #f4f5f3;
   --panel: #ffffff;
   --panel-2: #f8f9f7;
@@ -53,6 +56,7 @@
     --removed: #3a1b18;
     --removed-text: #f19a90;
     --shadow: 0 10px 30px rgb(0 0 0 / 0.5);
+    --tint-max: 35%;
   }
 }
 
@@ -1131,4 +1135,33 @@ a.btn[aria-disabled="true"] {
 .statusbar .version {
   color: var(--text-3);
   white-space: nowrap;
+}
+
+/* ----- match quality, as Picard shows it ----- */
+.status-icon {
+  flex-shrink: 0;
+  width: 14px;
+  height: 14px;
+}
+.row[style*="--tint"] {
+  background: color-mix(in srgb, var(--match-low) calc(var(--tint) * var(--tint-max)), var(--panel));
+}
+.row[style*="--tint"]:hover {
+  background: color-mix(in srgb, var(--match-low) calc(var(--tint) * var(--tint-max)), var(--panel-2));
+}
+.row.selected[style*="--tint"] {
+  background: var(--select);
+}
+.pane.focused .row.selected[style*="--tint"] {
+  background: var(--select-focus);
+}
+.match-cell {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-variant-numeric: tabular-nums;
+}
+.pane.pane-drop {
+  outline: 2px dashed var(--accent);
+  outline-offset: -3px;
 }

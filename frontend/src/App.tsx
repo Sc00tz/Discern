@@ -13,6 +13,9 @@ import type { ColumnInfo, MetadataView, State } from "./types";
 
 // Length is always available; the server sends the rest of the columns it knows.
 const LENGTH_COLUMN: ColumnInfo = { key: "~length", title: "Length", align: "right", group: "Track" };
+// Worked out in the browser from the match data it already has.
+const MATCH_COLUMN: ColumnInfo = { key: "~match", title: "Match", align: "left", group: "Track" };
+const LOCAL_COLUMNS = new Set(["~length", "~match"]);
 
 type Pane = "left" | "right";
 
@@ -43,7 +46,7 @@ export default function App() {
   const [releases, setReleases] = useState<{ ids: string[]; albumId: string | null; title: string; tab: "search" | "versions" } | null>(null);
   const [menu, setMenu] = useState<{ x: number; y: number; items: MenuEntry[] } | null>(null);
   const [columnsMenu, setColumnsMenu] = useState<{ x: number; y: number; pane: Pane } | null>(null);
-  const [catalog, setCatalog] = useState<ColumnInfo[]>([LENGTH_COLUMN]);
+  const [catalog, setCatalog] = useState<ColumnInfo[]>([LENGTH_COLUMN, MATCH_COLUMN]);
   const [version, setVersion] = useState("");
   const [toast, setToast] = useState<string | null>(null);
   const [loadText, setLoadText] = useState("");
@@ -51,7 +54,7 @@ export default function App() {
   const [adding, setAdding] = useState(0);
   // The extra columns either tree shows: the server only computes those.
   const wantedCols = useMemo(
-    () => [...new Set([...layout.leftView.cols, ...layout.rightView.cols].map((c) => c.key).filter((k) => k !== "~length"))].sort(),
+    () => [...new Set([...layout.leftView.cols, ...layout.rightView.cols].map((c) => c.key).filter((k) => !LOCAL_COLUMNS.has(k)))].sort(),
     [layout.leftView.cols, layout.rightView.cols],
   );
   const wantedRef = useRef(wantedCols);
@@ -106,7 +109,7 @@ export default function App() {
     api
       .info()
       .then((info) => {
-        setCatalog([LENGTH_COLUMN, ...info.columns]);
+        setCatalog([LENGTH_COLUMN, MATCH_COLUMN, ...info.columns]);
         setVersion(info.version);
       })
       .catch(() => {});
@@ -454,6 +457,7 @@ export default function App() {
           columnInfo={columnInfo}
           onView={(leftView) => setLayout({ leftView })}
           onColumnsMenu={(x, y) => setColumnsMenu({ x, y, pane: "left" })}
+          paneDropTarget="unclustered"
         />
         <div
           className="splitter vertical"

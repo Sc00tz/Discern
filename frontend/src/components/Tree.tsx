@@ -1,7 +1,7 @@
 import { useState, type CSSProperties, type DragEvent, type MouseEvent } from "react";
 import type { FileInfo } from "../types";
 import type { ColumnSpec, PaneView } from "../layout";
-import { formatLength, type Row } from "../tree";
+import { formatLength, MATCH_NAMES, matchLevel, matchValue, TOP_LEVEL, type Row } from "../tree";
 import { ColumnHandle } from "./ColumnHandle";
 import { Icon } from "./Icons";
 
@@ -17,28 +17,55 @@ const ICONS: Record<Row["kind"], string> = {
 
 export const DRAG_TYPE = "application/x-discern-ids";
 
-function matchClass(sim: number): string {
-  if (sim >= 0.9) return "m-good";
-  if (sim >= 0.7) return "m-ok";
-  if (sim >= 0.5) return "m-weak";
-  return "m-bad";
+const ICON_BASE = "/picard-icons";
+
+/** Picard's status icon for a file: saved, pending, or how well it matches its track. */
+function fileIcon(f: FileInfo, inTrack: boolean): { src: string; title: string } | null {
+  if (f.state === "error") return null;
+  if (!inTrack) return f.state === "pending" ? { src: `${ICON_BASE}/file-pending.png`, title: "Pending" } : { src: `${ICON_BASE}/file.png`, title: "File" };
+  if (f.state === "normal") return { src: `${ICON_BASE}/track-saved.png`, title: "Track saved" };
+  const level = matchLevel(f.similarity);
+  const pct = ` (${Math.round(f.similarity * 100)}%)`;
+  if (f.state === "pending") return { src: `${ICON_BASE}/match-pending-${level}.png`, title: `Pending${pct}` };
+  return { src: `${ICON_BASE}/match-${level}.png`, title: `${MATCH_NAMES[level]}${pct}` };
 }
 
-function FileBadge({ f }: { f: FileInfo }) {
-  if (f.state === "error") return <Icon name="warn" size={13} className="badge err" />;
-  if (f.state === "pending") return <span className="badge pending" title="Working…" />;
-  return null;
+function StatusIcon({ row }: { row: Row }) {
+  let icon: { src: string; title: string } | null = null;
+  if (row.kind === "track") {
+    const files = row.matched ?? [];
+    if (!files.length) icon = { src: `${ICON_BASE}/track-audio.png`, title: "No file matched" };
+    else {
+      // Several files on one track: show the worst one, as that's the one to look at.
+      const worst = files.reduce((a, b) => (b.similarity < a.similarity ? b : a));
+      icon = fileIcon(worst, true);
+      if (icon && files.length > 1) icon = { ...icon, title: `${icon.title}, ${files.length} files` };
+    }
+  } else if (row.kind === "file" && row.file) {
+    if (row.file.state === "error") return <Icon name="warn" size={14} className="badge err" />;
+    icon = fileIcon(row.file, !!row.inTrack);
+  }
+  if (!icon) return <Icon name={ICONS[row.kind]} size={14} className="kind-icon" />;
+  return <img className="status-icon" src={icon.src} alt={icon.title} title={icon.title} width={14} height={14} />;
 }
 
-function MatchDot({ files }: { files: FileInfo[] }) {
-  if (!files.length) return <span className="dot none" title="No file matched" />;
-  const best = Math.max(...files.map((f) => f.similarity));
-  const changed = files.some((f) => f.state === "changed");
+/** Picard tints a matched row red, stronger for a worse match; a perfect match isn't tinted. */
+function tint(row: Row): number {
+  const sim = row.kind === "track" && row.matched?.length ? Math.min(...row.matched.map((f) => f.similarity)) : row.kind === "file" && row.inTrack && row.file ? row.file.similarity : null;
+  if (sim === null) return 0;
+  return (TOP_LEVEL - matchLevel(sim)) / TOP_LEVEL;
+}
+
+function MatchCell({ row }: { row: Row }) {
+  const value = matchValue(row);
+  if (value === null) return null;
+  const level = matchLevel(value);
+  const label = row.kind === "album" ? `${Math.round(value * 100)}% of tracks matched` : `${MATCH_NAMES[level]} (${Math.round(value * 100)}%)`;
   return (
-    <span
-      className={`dot ${matchClass(best)}${changed ? " changed" : ""}`}
-      title={`Match ${Math.round(best * 100)}%${changed ? ", unsaved changes" : ""}${files.length > 1 ? `, ${files.length} files` : ""}`}
-    />
+    <span className="match-cell" title={label}>
+      <img src={`${ICON_BASE}/match-${level}.png`} alt="" width={12} height={12} />
+      {Math.round(value * 100)}%
+    </span>
   );
 }
 
@@ -62,6 +89,8 @@ interface Props {
   onView: (view: PaneView) => void;
   /** Open the menu to choose the columns, at the given screen position. */
   onColumnsMenu: (x: number, y: number) => void;
+  /** Where files dropped on the pane's empty space go, if anywhere. */
+  paneDropTarget?: string;
 }
 
 /** The text of one cell. */
@@ -72,7 +101,7 @@ function cellText(row: Row, key: string): string {
 }
 
 export function Tree(props: Props) {
-  const { label, rows, selected, focused, emptyHint, onRowClick, onToggle, onDragIds, onDrop, onFocus, onContextMenu, view, defaultTitleWidth, columnInfo, onView, onColumnsMenu } = props;
+  const { label, rows, selected, focused, emptyHint, onRowClick, onToggle, onDragIds, onDrop, onFocus, onContextMenu, view, defaultTitleWidth, columnInfo, onView, onColumnsMenu, paneDropTarget } = props;
   const cols: ColumnSpec[] = view.cols;
   const template = [`${view.title}px`, ...cols.map((c, i) => (i === cols.length - 1 ? `minmax(${c.width}px, 1fr)` : `${c.width}px`))].join(" ");
   const setWidth = (key: string, width: number) => onView({ ...view, cols: cols.map((c) => (c.key === key ? { ...c, width } : c)) });
@@ -111,14 +140,33 @@ export function Tree(props: Props) {
     const raw = ev.dataTransfer.getData(DRAG_TYPE);
     if (!raw || !row.dropTarget) return;
     ev.preventDefault();
+    ev.stopPropagation();
     const ids: string[] = JSON.parse(raw);
     if (ids.includes(row.dropTarget)) return;
     onDrop(row.dropTarget, ids);
   };
 
+  // Dropping on the pane's empty space (or a row that takes no drops) goes to paneDropTarget.
+  const paneDragOver = (ev: DragEvent) => {
+    if (ev.defaultPrevented || !paneDropTarget || !ev.dataTransfer.types.includes(DRAG_TYPE)) return;
+    ev.preventDefault();
+    ev.dataTransfer.dropEffect = "move";
+    if (dropKey !== "__pane__") setDropKey("__pane__");
+  };
+  const paneDrop = (ev: DragEvent) => {
+    setDropKey(null);
+    const raw = ev.dataTransfer.getData(DRAG_TYPE);
+    if (!raw || !paneDropTarget) return;
+    ev.preventDefault();
+    onDrop(paneDropTarget, JSON.parse(raw));
+  };
+
   return (
     <section
-      className={`pane${focused ? " focused" : ""}`}
+      className={`pane${focused ? " focused" : ""}${dropKey === "__pane__" ? " pane-drop" : ""}`}
+      onDragOver={paneDragOver}
+      onDrop={paneDrop}
+      onDragLeave={(e) => !e.currentTarget.contains(e.relatedTarget as Node) && setDropKey(null)}
       aria-label={label}
       onMouseDown={onFocus}
       style={{ "--tree-cols": template } as CSSProperties}
@@ -171,6 +219,7 @@ export function Tree(props: Props) {
               aria-expanded={row.expandable ? row.expanded : undefined}
               aria-level={row.depth + 1}
               title={row.errors?.length ? row.errors.join("\n") : row.file?.path}
+              style={tint(row) ? ({ "--tint": tint(row).toFixed(2) } as CSSProperties) : undefined}
               draggable={row.id !== null && row.kind !== "unclustered"}
               onDragStart={(e) => dragStart(row, e)}
               onDragOver={(e) => dragOver(row, e)}
@@ -194,13 +243,19 @@ export function Tree(props: Props) {
                 >
                   <Icon name="chevron" size={12} />
                 </button>
-                {row.kind === "track" ? <MatchDot files={row.matched ?? []} /> : <Icon name={ICONS[row.kind]} size={14} className="kind-icon" />}
-                {row.file && <FileBadge f={row.file} />}
+                <StatusIcon row={row} />
                 <span className="text">{row.title}</span>
                 {row.extra && <span className="extra">{row.extra}</span>}
                 {row.kind === "file" && row.file?.state === "changed" && <span className="star" title="Unsaved changes">*</span>}
               </span>
               {cols.map((c) => {
+                if (c.key === "~match") {
+                  return (
+                    <span key={c.key} className="cell">
+                      <MatchCell row={row} />
+                    </span>
+                  );
+                }
                 const text = cellText(row, c.key);
                 return (
                   <span key={c.key} className={`cell${columnInfo[c.key]?.align === "right" ? " num" : ""}`} title={text.length > 30 ? text : undefined}>

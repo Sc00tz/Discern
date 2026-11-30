@@ -2,6 +2,26 @@ import type { FileInfo, State } from "./types";
 
 export type Sort = { key: string; desc: boolean } | null;
 
+// Picard's match levels (picard/ui/match_icons.py): 6 levels, the top one only for a perfect match.
+const LOW_THRESHOLD = 0.5625;
+const STEP = (1 - LOW_THRESHOLD) / 4;
+export const TOP_LEVEL = 5;
+export const MATCH_NAMES = ["Bad match", "Poor match", "Ok match", "Good match", "Great match", "Excellent match"];
+
+export function matchLevel(similarity: number): number {
+  if (similarity >= 1) return TOP_LEVEL;
+  if (similarity < LOW_THRESHOLD) return 0;
+  return Math.min(4, 1 + Math.floor((similarity - LOW_THRESHOLD) / STEP));
+}
+
+/** The Match column: for an album the share of its tracks with a file, else the best file's similarity. */
+export function matchValue(row: { kind: string; matched?: FileInfo[]; file?: FileInfo; inTrack?: boolean; albumMatch?: number }): number | null {
+  if (row.kind === "album") return row.albumMatch ?? null;
+  if (row.kind === "track") return row.matched?.length ? Math.max(...row.matched.map((f) => f.similarity)) : null;
+  if (row.kind === "file" && row.inTrack && row.file) return row.file.similarity;
+  return null;
+}
+
 export type RowKind = "unclustered" | "clusters" | "cluster" | "file" | "album" | "track" | "unmatched";
 
 export interface Row {
@@ -25,6 +45,10 @@ export interface Row {
   muted?: boolean;
   /** Values of the extra columns, by column key (see the server's COLUMNS). */
   cols: Record<string, string>;
+  /** A file shown under a track: matched, so it gets a match icon. */
+  inTrack?: boolean;
+  /** For an album: the share of its tracks that have a file. */
+  albumMatch?: number;
 }
 
 const UNITS: Record<string, number> = { B: 1, KiB: 1024, MiB: 1024 ** 2, GiB: 1024 ** 3, TiB: 1024 ** 4 };
@@ -33,6 +57,7 @@ const UNITS: Record<string, number> = { B: 1, KiB: 1024, MiB: 1024 ** 2, GiB: 10
 function sortValue(key: string, title: string, length: number | null, cols: Record<string, string>): string | number {
   if (key === "title") return title;
   if (key === "~length") return length ?? 0;
+  if (key === "~match") return parseFloat(cols["~match"] ?? "") || 0;
   const text = cols[key] ?? "";
   if (key === "~filesize") {
     const m = text.match(/^([\d.]+)\s*(\w+)/);
@@ -78,7 +103,7 @@ export function isExpanded(toggled: Set<string>, key: string): boolean {
   return DEFAULT_OPEN.has(key) !== toggled.has(key);
 }
 
-function fileRow(f: FileInfo, depth: number, parentKey: string, dropTarget: string | null): Row {
+function fileRow(f: FileInfo, depth: number, parentKey: string, dropTarget: string | null, inTrack = false): Row {
   return {
     key: `${parentKey}/${f.id}`,
     id: f.id,
@@ -92,7 +117,8 @@ function fileRow(f: FileInfo, depth: number, parentKey: string, dropTarget: stri
     dropTarget,
     file: f,
     errors: f.errors,
-    cols: f.cols ?? {},
+    cols: inTrack ? { ...(f.cols ?? {}), "~match": String(f.similarity) } : f.cols ?? {},
+    inTrack,
   };
 }
 
@@ -168,7 +194,8 @@ export function leftRows(state: State, toggled: Set<string>, sort: Sort = null):
 export function rightRows(state: State, toggled: Set<string>, sort: Sort = null): Row[] {
   const rows: Row[] = [];
   const albumLength = (a: State["albums"][number]) => a.tracks.reduce((sum, t) => sum + t.length, 0);
-  for (const a of sortBy(state.albums, sort, (a) => [a.title, albumLength(a), a.cols ?? {}])) {
+  const albumCols = (a: State["albums"][number]) => ({ ...(a.cols ?? {}), "~match": a.tracks.length ? String(a.matched / a.tracks.length) : "" });
+  for (const a of sortBy(state.albums, sort, (a) => [a.title, albumLength(a), albumCols(a)])) {
     const open = isExpanded(toggled, a.id);
     const changed = a.tracks.some((t) => t.files.some((fid) => state.files[fid]?.state === "changed"));
     const length = a.tracks.reduce((sum, t) => sum + t.length, 0);
@@ -186,7 +213,8 @@ export function rightRows(state: State, toggled: Set<string>, sort: Sort = null)
       expanded: open,
       dropTarget: a.id,
       errors: a.errors,
-      cols: a.cols ?? {},
+      cols: { ...(a.cols ?? {}), "~match": a.tracks.length ? String(a.matched / a.tracks.length) : "" },
+      albumMatch: a.tracks.length ? a.matched / a.tracks.length : undefined,
     });
     if (!open) continue;
     const multiDisc = new Set(a.tracks.map((t) => t.disc)).size > 1;
@@ -208,9 +236,9 @@ export function rightRows(state: State, toggled: Set<string>, sort: Sort = null)
         matched: files,
         muted: files.length === 0,
         errors: files.flatMap((f) => f.errors),
-        cols: t.cols ?? {},
+        cols: { ...(t.cols ?? {}), "~match": files.length ? String(Math.max(...files.map((f) => f.similarity))) : "" },
       });
-      if (tOpen) for (const f of files) rows.push(fileRow(f, 2, key, t.id));
+      if (tOpen) for (const f of files) rows.push(fileRow(f, 2, key, t.id, true));
     }
     if (a.unmatched.length) {
       const key = `${a.id}/unmatched`;
