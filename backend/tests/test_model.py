@@ -106,6 +106,12 @@ def test_locked_options_cant_be_changed(loaded):
     assert opt["editable"] is False and "DISCERN_ACOUSTID_KEY" in opt["locked"]
 
 
+def test_release_cover_is_discerns_default(engine):
+    # The test config starts empty, so Discern's default applies.
+    groups = model.options_view()["groups"]
+    assert next(o for g in groups for o in g["options"] if o["name"] == "cover_source")["value"] == "release"
+
+
 def test_cover_source_reorders_picards_providers(loaded):
     def source():
         groups = model.options_view()["groups"]

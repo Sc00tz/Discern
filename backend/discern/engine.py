@@ -126,6 +126,7 @@ class Engine:
         _identify_ourselves()
         self.app = HeadlessTagger([sys.argv[0]], config_file=str(self.settings.picard_config_file))
         set_notifier_sink(self.status_messages)
+        model.apply_discern_defaults()
         make_dialogs_harmless()
         if self.settings.acoustid_key:
             config = get_config()

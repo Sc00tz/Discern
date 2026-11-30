@@ -506,8 +506,20 @@ def _describe(name: str, title: str | None = None, locked: dict[str, str] | None
 # the image MusicBrainz shows for the album as a whole, which can come from another edition.
 COVER_SOURCES = [
     ("release", "This release's own cover (falls back to the album's usual cover)"),
-    ("release_group", "The album's usual cover, whichever edition it comes from (Picard's default)"),
+    ("release_group", "The album's usual cover, whichever edition it comes from (Picard 3's default)"),
 ]
+
+
+def apply_discern_defaults() -> None:
+    """Settings where Discern's default differs from Picard's; a choice the user made is kept.
+
+    Cover art: the release's own cover first. Tagging a specific edition with another
+    edition's artwork surprises people who pick releases by hand.
+    """
+    config = get_config()
+    if "ca_providers" not in config.setting:
+        config.setting["ca_providers"] = _set_cover_source("release")
+        config.sync()
 _RELEASE_PROVIDER = "Cover Art Archive"
 _GROUP_PROVIDER = "CaaReleaseGroup"
 
@@ -541,7 +553,7 @@ def options_view(locked: dict[str, str] | None = None) -> dict:
                 "type": "choice",
                 "choices": [{"value": v, "label": label} for v, label in COVER_SOURCES],
                 "value": _cover_source(),
-                "default": "release_group",
+                "default": "release",
                 "editable": True,
                 "locked": None,
             })
